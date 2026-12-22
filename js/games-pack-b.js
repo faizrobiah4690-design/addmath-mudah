@@ -29,135 +29,128 @@ window.AddMathApp = window.AddMathApp || {};
   }
 
   // =========================================================================
-  // GAME 4: vector-navigator (Form 4, f4-c6, f4-c7, f4-c8, f4-c9)
+  // GAME 4: vector-navigator (Form 4, f4-c6..f4-c9) — Tactical Neon Radar
   // =========================================================================
   function drawVectorRadar(ctx, w, h, s, lang, isDark) {
-    const pal = draw.palette(isDark);
-    ctx.fillStyle = isDark ? '#07111f' : '#f4f8f7';
-    ctx.fillRect(0, 0, w, h);
+    const v = s.visual || {};
+    const t = s.t || 0;
+    const ap = s.actionPhase || 0;
+    const fever = Boolean(s.fever);
+    const accent = fever ? '#f59e0b' : '#2dd4bf';
+    draw.arcadeBg(ctx, w, h, t, accent, fever);
 
     const ox = w * 0.5;
     const oy = h * 0.55;
     const sc = Math.min(w, h) / 14;
-    const v = s.visual || {};
-    const t = s.t || 0;
 
-    // Radar concentric rings
+    // Radar concentric rings + rotating phosphor sweep fan
     ctx.save();
-    ctx.strokeStyle = isDark ? 'rgba(45,212,191,0.14)' : 'rgba(15,118,110,0.12)';
-    ctx.lineWidth = 1;
     for (let r = 1; r <= 3; r++) {
+      ctx.strokeStyle = 'rgba(45,212,191,' + (0.22 - r * 0.04) + ')';
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.arc(ox, oy, r * sc * 2, 0, Math.PI * 2);
       ctx.stroke();
     }
-    // Rotating sweep arm
-    const sweepAng = t * 1.1;
-    ctx.strokeStyle = isDark ? 'rgba(45,212,191,0.38)' : 'rgba(15,118,110,0.28)';
-    ctx.lineWidth = 2;
+    const sweepAng = t * (fever ? 2.4 : 1.35);
+    const radMax = sc * 6;
+    ctx.fillStyle = 'rgba(45,212,191,0.12)';
     ctx.beginPath();
     ctx.moveTo(ox, oy);
-    ctx.lineTo(ox + Math.cos(sweepAng) * sc * 6, oy + Math.sin(sweepAng) * sc * 6);
-    ctx.stroke();
+    ctx.arc(ox, oy, radMax, sweepAng - 0.48, sweepAng);
+    ctx.closePath();
+    ctx.fill();
+    draw.neonLine(ctx, (c) => {
+      c.moveTo(ox, oy);
+      c.lineTo(ox + Math.cos(sweepAng) * radMax, oy + Math.sin(sweepAng) * radMax);
+    }, '#2dd4bf', 1.8, 0.24);
     ctx.restore();
 
-    draw.grid(ctx, w, h, ox, oy, sc, pal.grid);
-    draw.axes(ctx, w, h, ox, oy, pal.axis);
+    draw.grid(ctx, w, h, ox, oy, sc, 'rgba(148,163,184,0.09)');
+    draw.axes(ctx, w, h, ox, oy, 'rgba(203,213,225,0.55)');
 
     const toX = (x) => ox + x * sc;
     const toY = (y) => oy - y * sc;
 
     if (v.kind === 'poly' && Array.isArray(v.pts)) {
       ctx.save();
-      ctx.fillStyle = isDark ? 'rgba(45,212,191,0.2)' : 'rgba(15,118,110,0.16)';
-      ctx.strokeStyle = pal.teal;
-      ctx.lineWidth = 2.4;
+      ctx.fillStyle = 'rgba(45,212,191,0.22)';
       ctx.beginPath();
-      v.pts.forEach((p, i) => {
-        if (i === 0) ctx.moveTo(toX(p[0]), toY(p[1]));
-        else ctx.lineTo(toX(p[0]), toY(p[1]));
-      });
+      v.pts.forEach((p, i) => (i === 0 ? ctx.moveTo(toX(p[0]), toY(p[1])) : ctx.lineTo(toX(p[0]), toY(p[1]))));
       ctx.closePath();
       ctx.fill();
-      ctx.stroke();
+      draw.neonLine(ctx, (c) => {
+        v.pts.forEach((p, i) => (i === 0 ? c.moveTo(toX(p[0]), toY(p[1])) : c.lineTo(toX(p[0]), toY(p[1]))));
+        c.closePath();
+      }, '#2dd4bf', 2.4, 0.25);
       v.pts.forEach((p, i) => {
-        ctx.fillStyle = pal.amber;
-        ctx.beginPath();
-        ctx.arc(toX(p[0]), toY(p[1]), 5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = pal.text;
-        ctx.font = '700 11px "Plus Jakarta Sans", system-ui, sans-serif';
-        ctx.fillText(String.fromCharCode(65 + i), toX(p[0]) + 7, toY(p[1]) - 6);
+        draw.glowOrb(ctx, toX(p[0]), toY(p[1]), 8, '#f59e0b', String.fromCharCode(65 + i));
       });
       ctx.restore();
     } else if (v.kind === 'vec' && v.vec) {
       const [vx, vy] = v.vec;
-      draw.arrow(ctx, toX(0), toY(0), toX(vx), toY(vy), pal.teal, 3);
+      const ex = v.vec2 ? vx + v.vec2[0] : vx;
+      const ey = v.vec2 ? vy + v.vec2[1] : vy;
+      draw.energyBeam(ctx, toX(0), toY(0), toX(vx), toY(vy), '#2dd4bf', t, 1);
+      draw.arrow(ctx, toX(0), toY(0), toX(vx), toY(vy), '#2dd4bf', 3);
       if (v.vec2) {
         const [wx, wy] = v.vec2;
-        draw.arrow(ctx, toX(vx), toY(vy), toX(vx + wx), toY(vy + wy), pal.amber, 2.5);
-        draw.arrow(ctx, toX(0), toY(0), toX(vx + wx), toY(vy + wy), pal.emerald, 2.2);
+        draw.energyBeam(ctx, toX(vx), toY(vy), toX(ex), toY(ey), '#fbbf24', t + 0.25, 1);
+        draw.arrow(ctx, toX(vx), toY(vy), toX(ex), toY(ey), '#fbbf24', 2.5);
+        draw.energyBeam(ctx, toX(0), toY(0), toX(ex), toY(ey), '#34d399', t + 0.5, 1);
       }
-      ctx.save();
-      ctx.fillStyle = pal.primary;
-      ctx.beginPath();
-      const dx = toX(v.vec2 ? vx + v.vec2[0] : vx);
-      const dy = toY(v.vec2 ? vy + v.vec2[1] : vy);
-      ctx.arc(dx, dy, 6 + Math.sin(t * 5) * 1.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      // Animated Rescue Drone gliding along resultant
+      const du = s.answered ? Math.min(1, ap * 1.15) : (0.5 + 0.5 * Math.sin(t * 2));
+      const dx = toX(ex * du);
+      const dy = toY(ey * du);
+      draw.glowOrb(ctx, dx, dy, 8.5, '#38bdf8', '');
+      draw.glowOrb(ctx, toX(ex), toY(ey), 7 + Math.sin(t * 6) * 1.5, '#34d399', '');
     } else if (v.kind === 'tri') {
-      const A = [w * 0.25, h * 0.72];
-      const B = [w * 0.75, h * 0.72];
-      const C = [w * 0.56, h * 0.25];
+      const A = [w * 0.25, h * 0.74];
+      const B = [w * 0.75, h * 0.74];
+      const C = [w * 0.56, h * 0.26];
       ctx.save();
-      ctx.fillStyle = isDark ? 'rgba(96,165,250,0.16)' : 'rgba(29,78,216,0.1)';
-      ctx.strokeStyle = pal.primary;
-      ctx.lineWidth = 2.6;
+      ctx.fillStyle = 'rgba(56,189,248,0.16)';
       ctx.beginPath();
       ctx.moveTo(A[0], A[1]);
       ctx.lineTo(B[0], B[1]);
       ctx.lineTo(C[0], C[1]);
       ctx.closePath();
       ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = pal.text;
-      ctx.font = '800 12px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillText(v.la || 'a', (B[0] + C[0]) / 2 + 8, (B[1] + C[1]) / 2);
-      ctx.fillText(v.lb || 'b', (A[0] + C[0]) / 2 - 22, (A[1] + C[1]) / 2);
-      ctx.fillText(v.lc || 'c', (A[0] + B[0]) / 2, A[1] + 18);
+      draw.neonLine(ctx, (c) => {
+        c.moveTo(A[0], A[1]);
+        c.lineTo(B[0], B[1]);
+        c.lineTo(C[0], C[1]);
+        c.closePath();
+      }, '#38bdf8', 2.6, 0.28);
+      draw.glowOrb(ctx, A[0], A[1], 7, '#2dd4bf', 'A');
+      draw.glowOrb(ctx, B[0], B[1], 7, '#fbbf24', 'B');
+      draw.glowOrb(ctx, C[0], C[1], 7, '#34d399', 'C');
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '800 13px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillText(v.la || 'a', (B[0] + C[0]) / 2 + 12, (B[1] + C[1]) / 2);
+      ctx.fillText(v.lb || 'b', (A[0] + C[0]) / 2 - 26, (A[1] + C[1]) / 2);
+      ctx.fillText(v.lc || 'c', (A[0] + B[0]) / 2, A[1] + 20);
       ctx.restore();
     } else if (v.p1 && v.p2) {
       const [x1, y1] = v.p1;
       const [x2, y2] = v.p2;
+      draw.energyBeam(ctx, toX(x1), toY(y1), toX(x2), toY(y2), '#38bdf8', t, 1);
+      draw.glowOrb(ctx, toX(x1), toY(y1), 9, '#34d399', 'A');
+      draw.glowOrb(ctx, toX(x2), toY(y2), 9, '#fbbf24', 'B');
       ctx.save();
-      ctx.strokeStyle = pal.primary;
-      ctx.lineWidth = 2.8;
-      ctx.beginPath();
-      ctx.moveTo(toX(x1), toY(y1));
-      ctx.lineTo(toX(x2), toY(y2));
-      ctx.stroke();
-      [[x1, y1, 'A'], [x2, y2, 'B']].forEach(([px, py, lbl]) => {
-        ctx.fillStyle = pal.emerald;
-        ctx.beginPath();
-        ctx.arc(toX(px), toY(py), 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = pal.text;
-        ctx.font = '800 12px "Plus Jakarta Sans", system-ui, sans-serif';
-        ctx.fillText(lbl + '(' + px + ',' + py + ')', toX(px) + 8, toY(py) - 8);
-      });
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '800 11px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillText('(' + x1 + ',' + y1 + ')', toX(x1) + 12, toY(y1) - 10);
+      ctx.fillText('(' + x2 + ',' + y2 + ')', toX(x2) + 12, toY(y2) - 10);
       if (v.circle) {
-        ctx.strokeStyle = pal.amber;
-        ctx.setLineDash([5, 4]);
-        ctx.beginPath();
-        ctx.arc(toX(0), toY(0), v.circle * sc, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        ctx.setLineDash([6, 5]);
+        draw.neonLine(ctx, (c) => { c.arc(toX(0), toY(0), v.circle * sc, 0, Math.PI * 2); }, '#fbbf24', 1.8, 0.22);
       }
       ctx.restore();
     }
 
-    draw.badge(ctx, v.badge || 'RADAR GRID', 14, 14, pal.card, pal.text);
+    draw.hudTag(ctx, v.badge || '🛰 RADAR GRID', 14, 14, accent);
   }
 
   const vectorLevels = [
@@ -526,49 +519,46 @@ window.AddMathApp = window.AddMathApp || {};
   });
 
   // =========================================================================
-  // GAME 5: trig-wave-studio (Form 5, f5-c1, f5-c6)
+  // GAME 5: trig-wave-studio (Form 5, f5-c1, f5-c6) — Neon Synth Oscilloscope
   // =========================================================================
   function drawTrigStudio(ctx, w, h, s, lang, isDark) {
-    const pal = draw.palette(isDark);
-    ctx.fillStyle = pal.bg;
-    ctx.fillRect(0, 0, w, h);
-
     const v = s.visual || {};
     const t = s.t || 0;
+    const ap = s.actionPhase || 0;
+    const fever = Boolean(s.fever);
+    const accent = fever ? '#f59e0b' : '#22d3ee';
+    draw.arcadeBg(ctx, w, h, t, accent, fever);
+
     const cx = w * 0.24;
     const cy = h * 0.54;
     const r = Math.min(w * 0.16, h * 0.34);
 
-    // Unit Circle on left
+    // Neon Unit Circle Rotor on left
     ctx.save();
-    ctx.strokeStyle = pal.border;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Axes inside circle
-    ctx.strokeStyle = pal.axis;
+    draw.neonLine(ctx, (c) => { c.arc(cx, cy, r, 0, Math.PI * 2); }, '#38bdf8', 2.2, 0.24);
+    ctx.strokeStyle = 'rgba(203,213,225,0.45)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(cx - r - 12, cy);
-    ctx.lineTo(cx + r + 12, cy);
-    ctx.moveTo(cx, cy - r - 12);
-    ctx.lineTo(cx, cy + r + 12);
+    ctx.moveTo(cx - r - 14, cy);
+    ctx.lineTo(cx + r + 14, cy);
+    ctx.moveTo(cx, cy - r - 14);
+    ctx.lineTo(cx, cy + r + 14);
     ctx.stroke();
 
-    // ASTC Labels
-    ctx.fillStyle = pal.muted;
-    ctx.font = '800 11px "Plus Jakarta Sans", system-ui, sans-serif';
+    // Glowing ASTC quadrant letters
+    const theta = v.theta !== undefined ? v.theta : t * (fever ? 2.1 : 1.25);
+    const normAng = ((theta % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    const activeQ = normAng < Math.PI / 2 ? 0 : (normAng < Math.PI ? 1 : (normAng < Math.PI * 1.5 ? 2 : 3));
+    const qCoords = [[0.45, -0.35, 'A'], [-0.45, -0.35, 'S'], [-0.45, 0.45, 'T'], [0.45, 0.45, 'C']];
+    ctx.font = '800 13px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('A', cx + r * 0.45, cy - r * 0.35);
-    ctx.fillText('S', cx - r * 0.45, cy - r * 0.35);
-    ctx.fillText('T', cx - r * 0.45, cy + r * 0.45);
-    ctx.fillText('C', cx + r * 0.45, cy + r * 0.45);
+    qCoords.forEach(([qx, qy, lbl], qi) => {
+      ctx.fillStyle = qi === activeQ ? '#fde68a' : 'rgba(148,163,184,0.65)';
+      ctx.fillText(lbl, cx + qx * r, cy + qy * r);
+    });
 
-    const theta = v.theta !== undefined ? v.theta : t * 1.1;
     if (v.sector) {
-      ctx.fillStyle = isDark ? 'rgba(251,191,36,0.28)' : 'rgba(180,83,9,0.2)';
+      ctx.fillStyle = 'rgba(251,191,36,0.28)';
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       ctx.arc(cx, cy, r, 0, -theta, true);
@@ -577,18 +567,10 @@ window.AddMathApp = window.AddMathApp || {};
     }
     const px = cx + Math.cos(theta) * r;
     const py = cy - Math.sin(theta) * r;
-    ctx.strokeStyle = pal.primary;
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(px, py);
-    ctx.stroke();
-    ctx.fillStyle = pal.amber;
-    ctx.beginPath();
-    ctx.arc(px, py, 5.5, 0, Math.PI * 2);
-    ctx.fill();
+    draw.energyBeam(ctx, cx, cy, px, py, '#fbbf24', t, 1);
+    draw.glowOrb(ctx, px, py, 7.5 + (s.answered && s.correct ? Math.sin(ap * Math.PI) * 4 : 0), '#fbbf24', '');
 
-    // Oscilloscope Wave on right
+    // Oscilloscope Frame + Live Synth Wave on right
     const wx0 = w * 0.46;
     const ww = w * 0.48;
     const ampVal = (s.round?.inputType === 'slider' && v.sliderTarget === 'amp') ? s.sliderValue : (v.amp || 1);
@@ -596,31 +578,50 @@ window.AddMathApp = window.AddMathApp || {};
     const shift = v.shift || 0;
     const absWave = Boolean(v.absWave);
 
-    ctx.strokeStyle = pal.grid;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(wx0, 32, ww, h - 64);
-    ctx.strokeStyle = pal.axis;
-    ctx.beginPath();
-    ctx.moveTo(wx0, cy);
-    ctx.lineTo(wx0 + ww, cy);
+    draw.roundRect(ctx, wx0, 32, ww, h - 64, 12);
+    ctx.fillStyle = 'rgba(7, 13, 28, 0.72)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
+    ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    const yScale = Math.min(r * 0.42, (h - 90) / 7);
-    ctx.strokeStyle = pal.teal;
-    ctx.lineWidth = 2.8;
-    ctx.beginPath();
-    for (let i = 0; i <= 80; i++) {
-      const u = i / 80;
-      const x = wx0 + u * ww;
-      let yv = ampVal * Math.sin(u * Math.PI * 2 * freq + t * 0.9) + shift;
-      if (absWave) yv = Math.abs(yv);
-      const y = cy - yv * yScale;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+    // Subtle equalizer bars at bottom of oscilloscope
+    for (let b = 0; b < 14; b++) {
+      const bh = 8 + Math.abs(Math.sin(t * (fever ? 6 : 3.2) + b * 0.65)) * 18;
+      ctx.fillStyle = fever ? 'rgba(251,191,36,0.28)' : 'rgba(34,211,238,0.18)';
+      ctx.fillRect(wx0 + 10 + b * ((ww - 20) / 14), h - 36 - bh, (ww - 20) / 14 - 4, bh);
     }
+
+    ctx.strokeStyle = 'rgba(203,213,225,0.4)';
+    ctx.beginPath();
+    ctx.moveTo(wx0 + 6, cy);
+    ctx.lineTo(wx0 + ww - 6, cy);
+    ctx.stroke();
+
+    const yScale = Math.min(r * 0.42, (h - 96) / 7);
+    // Sync beam from circle point to wave start
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = 'rgba(251,191,36,0.45)';
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(wx0, py);
     ctx.stroke();
     ctx.restore();
-    draw.badge(ctx, v.badge || 'TRIG STUDIO', 14, 14, pal.card, pal.text);
+
+    draw.neonLine(ctx, (c) => {
+      for (let i = 0; i <= 80; i++) {
+        const u = i / 80;
+        const x = wx0 + u * ww;
+        let yv = ampVal * Math.sin(u * Math.PI * 2 * freq + t * (fever ? 2.4 : 1.15)) + shift;
+        if (absWave) yv = Math.abs(yv);
+        const y = cy - yv * yScale;
+        if (i === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+    }, s.answered && s.correct === false ? '#f87171' : '#2dd4bf', 2.8, 0.3);
+    ctx.restore();
+    draw.hudTag(ctx, v.badge || '〰️ TRIG SYNTH STUDIO', 14, 14, accent);
   }
 
   const trigLevels = [
@@ -963,28 +964,30 @@ window.AddMathApp = window.AddMathApp || {};
   });
 
   // =========================================================================
-  // GAME 6: calculus-coaster (Form 5, f5-c2, f5-c3, f5-c8)
+  // GAME 6: calculus-coaster (Form 5, f5-c2, f5-c3, f5-c8) — Cyber Neon Coaster
   // =========================================================================
   function drawCoaster(ctx, w, h, s, lang, isDark) {
-    const pal = draw.palette(isDark);
-    ctx.fillStyle = pal.bg;
-    ctx.fillRect(0, 0, w, h);
-
     const v = s.visual || {};
     const t = s.t || 0;
-    const baseY = h * 0.78;
-    draw.grid(ctx, w, h, 0, baseY, 36, pal.grid);
+    const ap = s.actionPhase || 0;
+    const fever = Boolean(s.fever);
+    const accent = fever ? '#f59e0b' : '#f43f5e';
+    draw.arcadeBg(ctx, w, h, t, accent, fever);
 
+    const baseY = h * 0.8;
     const trackY = (u) => {
       if (v.kind === 'quad') return baseY - 26 - Math.pow(u - 0.5, 2) * 260;
       if (v.kind === 'area') return baseY - 20 - (u * u * 165);
       return baseY - 82 - Math.sin(u * Math.PI * 2.1) * 58 - u * 18;
     };
 
-    // Shaded integral area
+    // Shaded integral plasma wave-fill
     if (v.kind === 'area') {
       ctx.save();
-      ctx.fillStyle = isDark ? 'rgba(52,211,153,0.22)' : 'rgba(5,150,105,0.16)';
+      const ag = ctx.createLinearGradient(0, baseY - 170, 0, baseY);
+      ag.addColorStop(0, 'rgba(52,211,153,0.42)');
+      ag.addColorStop(1, 'rgba(52,211,153,0.06)');
+      ctx.fillStyle = ag;
       ctx.beginPath();
       ctx.moveTo(w * 0.25, baseY);
       for (let i = 0; i <= 30; i++) {
@@ -997,69 +1000,71 @@ window.AddMathApp = window.AddMathApp || {};
       ctx.restore();
     }
 
-    // Track pillars
+    // Track pillars with soft neon glow
     ctx.save();
-    ctx.strokeStyle = pal.border;
+    ctx.strokeStyle = 'rgba(148,163,184,0.28)';
     ctx.lineWidth = 2;
-    for (let i = 1; i < 8; i++) {
-      const u = i / 8;
+    for (let i = 1; i < 9; i++) {
+      const u = i / 9;
       ctx.beginPath();
       ctx.moveTo(u * w, trackY(u));
       ctx.lineTo(u * w, baseY);
       ctx.stroke();
     }
 
-    // Track curve
-    ctx.strokeStyle = pal.primary;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    for (let i = 0; i <= 80; i++) {
-      const u = i / 80;
-      const x = u * w;
-      const y = trackY(u);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
+    // Luminous neon coaster rail
+    draw.neonLine(ctx, (c) => {
+      for (let i = 0; i <= 80; i++) {
+        const u = i / 80;
+        const x = u * w;
+        const y = trackY(u);
+        if (i === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+    }, '#38bdf8', 3.4, 0.32);
 
-    // Moving coaster car with live tangent slope line
-    const carU = 0.14 + ((t * 0.16) % 0.72);
+    // Moving coaster cart + turbo spark trail + tangent laser bar
+    const speed = s.answered && s.correct ? 0.35 + ap * 0.3 : (fever ? 0.28 : 0.17);
+    const carU = 0.14 + ((t * speed) % 0.72);
     const carX = carU * w;
     const carY = trackY(carU);
     const dyDx = (trackY(carU + 0.01) - trackY(carU - 0.01)) / (0.02 * w);
     const ang = Math.atan(dyDx);
 
-    // Tangent line
-    ctx.strokeStyle = pal.amber;
-    ctx.lineWidth = 2.2;
-    ctx.setLineDash([5, 4]);
-    ctx.beginPath();
-    ctx.moveTo(carX - 55, carY - dyDx * 55);
-    ctx.lineTo(carX + 55, carY + dyDx * 55);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    // Spark trail behind cart
+    for (let k = 1; k <= 5; k++) {
+      const tu = Math.max(0.02, carU - k * 0.018);
+      ctx.globalAlpha = 0.6 - k * 0.1;
+      ctx.fillStyle = fever ? '#fbbf24' : '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(tu * w, trackY(tu), Math.max(1.5, 5 - k * 0.7), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Tangent Laser Bar
+    draw.neonLine(ctx, (c) => {
+      c.moveTo(carX - 62, carY - dyDx * 62);
+      c.lineTo(carX + 62, carY + dyDx * 62);
+    }, '#fbbf24', 2, 0.24);
 
     ctx.translate(carX, carY);
     ctx.rotate(ang);
-    draw.roundRect(ctx, -16, -15, 32, 14, 5);
-    ctx.fillStyle = pal.danger;
+    draw.roundRect(ctx, -18, -16, 36, 15, 6);
+    ctx.fillStyle = fever ? '#f59e0b' : '#f43f5e';
     ctx.fill();
-    ctx.fillStyle = pal.text;
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = '#e0f2fe';
     ctx.beginPath();
-    ctx.arc(-9, 0, 4, 0, Math.PI * 2);
-    ctx.arc(9, 0, 4, 0, Math.PI * 2);
+    ctx.arc(-9, 0, 4.2, 0, Math.PI * 2);
+    ctx.arc(9, 0, 4.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // Baseline
-    ctx.strokeStyle = pal.axis;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(14, baseY);
-    ctx.lineTo(w - 14, baseY);
-    ctx.stroke();
-
-    draw.badge(ctx, v.badge || 'COASTER LAB', 14, 14, pal.card, pal.text);
+    draw.neonLine(ctx, (c) => { c.moveTo(14, baseY); c.lineTo(w - 14, baseY); }, '#64748b', 1.6, 0.15);
+    draw.hudTag(ctx, v.badge || '🎢 COASTER LAB', 14, 14, accent);
   }
 
   const calcLevels = [
@@ -1403,14 +1408,15 @@ window.AddMathApp = window.AddMathApp || {};
   });
 
   // =========================================================================
-  // GAME 7: prob-strategist (Form 5, f5-c4, f5-c5, f5-c7)
+  // GAME 7: prob-strategist (Form 5, f5-c4, f5-c5, f5-c7) — Holographic War Room
   // =========================================================================
   function drawProbBoard(ctx, w, h, s, lang, isDark) {
-    const pal = draw.palette(isDark);
-    ctx.fillStyle = pal.bg;
-    ctx.fillRect(0, 0, w, h);
     const v = s.visual || {};
     const t = s.t || 0;
+    const ap = s.actionPhase || 0;
+    const fever = Boolean(s.fever);
+    const accent = fever ? '#f59e0b' : '#34d399';
+    draw.arcadeBg(ctx, w, h, t, accent, fever);
 
     if (v.kind === 'normal') {
       const baseY = h - 42;
@@ -1419,8 +1425,10 @@ window.AddMathApp = window.AddMathApp || {};
       const scY = h * 0.62;
       const zCut = (s.round?.inputType === 'slider') ? s.sliderValue : (v.z !== undefined ? v.z : 1);
       ctx.save();
-      // Shaded tail
-      ctx.fillStyle = isDark ? 'rgba(96,165,250,0.3)' : 'rgba(29,78,216,0.18)';
+      const ng = ctx.createLinearGradient(0, baseY - scY, 0, baseY);
+      ng.addColorStop(0, 'rgba(56,189,248,0.48)');
+      ng.addColorStop(1, 'rgba(56,189,248,0.08)');
+      ctx.fillStyle = ng;
       ctx.beginPath();
       const startX = cx - 3 * scX;
       ctx.moveTo(startX, baseY);
@@ -1433,40 +1441,32 @@ window.AddMathApp = window.AddMathApp || {};
       ctx.closePath();
       ctx.fill();
 
-      // Bell curve
-      ctx.strokeStyle = pal.primary;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      for (let i = 0; i <= 80; i++) {
-        const z = -3.2 + (i / 80) * 6.4;
-        const pdf = Math.exp(-0.5 * z * z);
-        const px = cx + z * scX;
-        const py = baseY - pdf * scY;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.stroke();
+      draw.neonLine(ctx, (c) => {
+        for (let i = 0; i <= 80; i++) {
+          const z = -3.2 + (i / 80) * 6.4;
+          const pdf = Math.exp(-0.5 * z * z);
+          const px = cx + z * scX;
+          const py = baseY - pdf * scY;
+          if (i === 0) c.moveTo(px, py);
+          else c.lineTo(px, py);
+        }
+      }, '#38bdf8', 3, 0.3);
 
-      // z marker
-      ctx.strokeStyle = pal.amber;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(cx + zCut * scX, baseY);
-      ctx.lineTo(cx + zCut * scX, baseY - Math.exp(-0.5 * zCut * zCut) * scY - 12);
-      ctx.stroke();
+      // Pulsing Z-laser marker
+      const zTop = baseY - Math.exp(-0.5 * zCut * zCut) * scY - 14;
+      draw.neonLine(ctx, (c) => {
+        c.moveTo(cx + zCut * scX, baseY);
+        c.lineTo(cx + zCut * scX, zTop);
+      }, '#fbbf24', 2.2, 0.25);
+      draw.glowOrb(ctx, cx + zCut * scX, zTop, 6, '#fbbf24', '');
 
-      ctx.strokeStyle = pal.axis;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(28, baseY);
-      ctx.lineTo(w - 28, baseY);
-      ctx.stroke();
-      ctx.fillStyle = pal.text;
+      draw.neonLine(ctx, (c) => { c.moveTo(28, baseY); c.lineTo(w - 28, baseY); }, '#64748b', 1.5, 0.14);
+      ctx.fillStyle = '#fde68a';
       ctx.font = '800 12px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('z = ' + roundVal(zCut, 2), cx + zCut * scX, baseY + 18);
       ctx.restore();
-      draw.badge(ctx, v.badge || 'NORMAL N(μ,σ²)', 14, 14, pal.card, pal.text);
+      draw.hudTag(ctx, v.badge || '📊 NORMAL N(μ,σ²)', 14, 14, accent);
       return;
     }
 
@@ -1474,55 +1474,66 @@ window.AddMathApp = window.AddMathApp || {};
       const ox = 72;
       const oy = h - 42;
       const sc = Math.min(w - 120, h - 80) / 7;
-      draw.grid(ctx, w, h, ox, oy, sc, pal.grid);
-      draw.axes(ctx, w, h, ox, oy, pal.axis);
+      draw.grid(ctx, w, h, ox, oy, sc, 'rgba(148,163,184,0.1)');
+      draw.axes(ctx, w, h, ox, oy, 'rgba(203,213,225,0.58)');
       ctx.save();
       const poly = [[0, 0], [5, 0], [4, 2], [0, 4]];
-      ctx.fillStyle = isDark ? 'rgba(52,211,153,0.2)' : 'rgba(5,150,105,0.16)';
-      ctx.strokeStyle = pal.emerald;
-      ctx.lineWidth = 2.4;
+      ctx.fillStyle = 'rgba(52,211,153,0.22)';
       ctx.beginPath();
-      poly.forEach(([x, y], i) => {
-        if (i === 0) ctx.moveTo(ox + x * sc, oy - y * sc);
-        else ctx.lineTo(ox + x * sc, oy - y * sc);
-      });
+      poly.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(ox + x * sc, oy - y * sc) : ctx.lineTo(ox + x * sc, oy - y * sc)));
       ctx.closePath();
       ctx.fill();
-      ctx.stroke();
-      // Glowing optimal vertex
-      ctx.fillStyle = pal.amber;
-      ctx.beginPath();
-      ctx.arc(ox + 4 * sc, oy - 2 * sc, 7 + Math.sin(t * 4) * 1.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = pal.text;
+      draw.neonLine(ctx, (c) => {
+        poly.forEach(([x, y], i) => (i === 0 ? c.moveTo(ox + x * sc, oy - y * sc) : c.lineTo(ox + x * sc, oy - y * sc)));
+        c.closePath();
+      }, '#34d399', 2.4, 0.28);
+
+      // Sweeping objective iso-profit line
+      const off = 1.5 + ((t * 0.6) % 4.5);
+      ctx.setLineDash([6, 4]);
+      draw.neonLine(ctx, (c) => {
+        c.moveTo(ox, oy - off * sc);
+        c.lineTo(ox + off * 1.2 * sc, oy);
+      }, '#fbbf24', 1.8, 0.18);
+      ctx.setLineDash([]);
+
+      // Glowing optimal vertex beacon
+      draw.glowOrb(ctx, ox + 4 * sc, oy - 2 * sc, 9 + (s.answered && s.correct ? Math.sin(ap * Math.PI) * 5 : Math.sin(t * 5) * 1.6), '#fbbf24', '');
+      ctx.fillStyle = '#fde68a';
       ctx.font = '800 11px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillText('(4,2)', ox + 4 * sc + 10, oy - 2 * sc - 8);
+      ctx.fillText('(4,2)', ox + 4 * sc + 14, oy - 2 * sc - 10);
       ctx.restore();
-      draw.badge(ctx, v.badge || 'LP REGION', 14, 14, pal.card, pal.text);
+      draw.hudTag(ctx, v.badge || '📈 LP FEASIBLE ZONE', 14, 14, accent);
       return;
     }
 
-    // Slot cards / Binomial bars
-    draw.grid(ctx, w, h, 0, 0, 42, pal.grid);
+    // Holographic floating slot cards + pulsing stars
     const nSlots = v.slots || 4;
-    const cw = Math.min(64, (w - 100) / nSlots - 12);
-    const startX = (w - (cw * nSlots + 12 * (nSlots - 1))) / 2;
-    const cy = h * 0.54;
+    const cw = Math.min(68, (w - 100) / nSlots - 14);
+    const startX = (w - (cw * nSlots + 14 * (nSlots - 1))) / 2;
+    const cy = h * 0.55;
     ctx.save();
     for (let i = 0; i < nSlots; i++) {
-      const x = startX + i * (cw + 12);
-      const bob = Math.sin(t * 2.5 + i * 0.7) * 4;
-      draw.roundRect(ctx, x, cy - 38 + bob, cw, 76, 12);
-      ctx.fillStyle = i % 2 === 0 ? pal.primary : pal.teal;
+      const x = startX + i * (cw + 14);
+      const bob = Math.sin(t * 2.8 + i * 0.75) * 6;
+      const col = i % 2 === 0 ? '#3b82f6' : '#14b8a6';
+      draw.roundRect(ctx, x, cy - 42 + bob, cw, 84, 14);
+      const cg = ctx.createLinearGradient(x, cy - 42 + bob, x, cy + 42 + bob);
+      cg.addColorStop(0, col);
+      cg.addColorStop(1, '#0f172a');
+      ctx.fillStyle = cg;
       ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.font = '800 20px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.strokeStyle = fever ? '#fbbf24' : '#93c5fd';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(v.labels ? (v.labels[i] || '?') : String(nSlots - i), x + cw / 2, cy + bob);
     }
     ctx.restore();
-    draw.badge(ctx, v.badge || 'COMBINATORICS', 14, 14, pal.card, pal.text);
+    draw.hudTag(ctx, v.badge || '🎲 COMBINATORICS', 14, 14, accent);
   }
 
   const probLevels = [

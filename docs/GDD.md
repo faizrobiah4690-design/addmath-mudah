@@ -1,6 +1,6 @@
-# AddMath Mudah — 7-Game Suite GDD (v4.0)
+# AddMath Mudah — 7-Game Suite GDD (v4.1 High-Dopamine Neon Arcade)
 
-> **Engine:** Pure Zero-Build Vanilla HTML5 Canvas 2D + Lazy Web Audio API Synth  
+> **Engine:** Pure Zero-Build Vanilla HTML5 Canvas 2D (Luminous Cyber-Lab Neon Toolkit) + Lazy Web Audio API Pentatonic Synth  
 > **Target:** SPM Additional Mathematics (KSSM Tingkatan 4 & 5, DLP Bilingual BM / EN)  
 > **Runtime Constraints:** `file://`-friendly, no bundler, no external assets, max 2.9 GB free host RAM
 
@@ -9,10 +9,11 @@
 |---|---|
 | Rendering backend | Single HTML5 Canvas 2D (`#game-stage-canvas`) mounted at a time |
 | Pixel ratio cap | `dpr = Math.min(window.devicePixelRatio || 1, 1.5)` |
-| Animation loop | Single `requestAnimationFrame` with `dt = Math.min(rawDt, 0.05)` |
-| Particle pool | Max 48 lightweight objects, recycled/cleared on unmount |
+| Animation loop | Single `requestAnimationFrame` with `dt = Math.min(rawDt, 0.05)` + `45ms` hitstop |
+| Particle / FX pool | Max 64 star/spark particles, 8 shockwaves, 10 floating popups; cleared on unmount |
+| Dopamine systems | `FEVER ×2` gauge (3-streak), Boss Level 11 Shield HP bar, 3D tactile keycaps, pentatonic combo synth, optional `⚡ Auto` advance, direct Canvas pointer aiming for slider rounds |
 | Audio | Lazy `AudioContext || webkitAudioContext` created on first gesture; mute toggle |
-| Teardown | `App.games.unmount()` cancels rAF, intervals, timeouts, and drops canvas ref |
+| Teardown | `App.games.unmount()` cancels rAF, intervals, timeouts, pointer listeners, and drops canvas ref |
 | Test safety | Node VM guards for `matchMedia`, `requestAnimationFrame`, `AudioContext`, `canvas.getContext` |
 
 ## 2. Core 30-Second Fun Loop

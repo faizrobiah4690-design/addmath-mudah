@@ -35,57 +35,51 @@ window.AddMathApp = window.AddMathApp || {};
   }
 
   // =========================================================================
-  // GAME 1: func-factory (Form 4, f4-c1)
+  // GAME 1: func-factory (Form 4, f4-c1) — Cyber Neon Conveyor Arena
   // =========================================================================
   function drawFuncFactory(ctx, w, h, s, lang, isDark) {
-    const pal = draw.palette(isDark);
-    ctx.fillStyle = pal.bg;
-    ctx.fillRect(0, 0, w, h);
-
     const v = s.visual || {};
     const t = s.t || 0;
+    const ap = s.actionPhase || 0;
+    const fever = Boolean(s.fever);
+    const accent = fever ? '#f59e0b' : '#38bdf8';
+    draw.arcadeBg(ctx, w, h, t, accent, fever);
 
     if (v.kind === 'vgraph') {
       const ox = w * 0.5;
       const oy = h * 0.72;
       const sc = Math.min(w, h) / 11;
-      draw.grid(ctx, w, h, ox, oy, sc, pal.grid);
-      draw.axes(ctx, w, h, ox, oy, pal.axis);
+      draw.grid(ctx, w, h, ox, oy, sc, 'rgba(148,163,184,0.12)');
+      draw.axes(ctx, w, h, ox, oy, 'rgba(203,213,225,0.6)');
+      // Glowing energy mirror strip along x-axis
+      draw.neonLine(ctx, (c) => { c.moveTo(16, oy); c.lineTo(w - 16, oy); }, '#2dd4bf', 1.8, 0.16);
+
       const a = v.a || 1;
       const b = v.b || 0;
       const vx = -b / a;
-      ctx.save();
-      ctx.strokeStyle = pal.primary;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      for (let px = 12; px <= w - 12; px += 4) {
-        const x = (px - ox) / sc;
-        const y = Math.abs(a * x + b);
-        const py = oy - y * sc;
-        if (px === 12) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.stroke();
-      // Vertex glow
+      draw.neonLine(ctx, (c) => {
+        for (let px = 16; px <= w - 16; px += 4) {
+          const x = (px - ox) / sc;
+          const y = Math.abs(a * x + b);
+          const py = oy - y * sc;
+          if (px === 16) c.moveTo(px, py);
+          else c.lineTo(px, py);
+        }
+      }, s.answered && s.correct === false ? '#f87171' : '#38bdf8', 3, 0.3);
+
+      // Prism vertex beacon
       const vpx = ox + vx * sc;
-      ctx.fillStyle = pal.emerald;
-      ctx.beginPath();
-      ctx.arc(vpx, oy, 6 + Math.sin(t * 4) * 1.5, 0, Math.PI * 2);
-      ctx.fill();
+      draw.glowOrb(ctx, vpx, oy, 9 + Math.sin(t * 5) * 1.6, '#34d399', '');
+
       if (s.round && s.round.inputType === 'slider') {
         const sy = s.sliderValue;
         const spy = oy - sy * sc;
-        ctx.setLineDash([5, 5]);
-        ctx.strokeStyle = pal.amber;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(20, spy);
-        ctx.lineTo(w - 20, spy);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        ctx.save();
+        ctx.setLineDash([7, 5]);
+        draw.neonLine(ctx, (c) => { c.moveTo(20, spy); c.lineTo(w - 20, spy); }, '#fbbf24', 2, 0.25);
+        ctx.restore();
       }
-      ctx.restore();
-      draw.badge(ctx, v.label || 'y = |ax + b|', 14, 14, pal.card, pal.text);
+      draw.hudTag(ctx, v.label || 'y = |ax + b|', 14, 14, accent);
       return;
     }
 
@@ -93,153 +87,149 @@ window.AddMathApp = window.AddMathApp || {};
       const ox = w * 0.5;
       const oy = h * 0.52;
       const sc = Math.min(w, h) / 8;
-      draw.grid(ctx, w, h, ox, oy, sc, pal.grid);
-      draw.axes(ctx, w, h, ox, oy, pal.axis);
-      ctx.save();
-      ctx.strokeStyle = pal.primary;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      if (v.isFunc) {
-        for (let px = 40; px <= w - 40; px += 4) {
-          const x = (px - ox) / sc;
-          const y = 0.25 * x * x - 1.2;
-          const py = oy - y * sc;
-          if (px === 40) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
+      draw.grid(ctx, w, h, ox, oy, sc, 'rgba(148,163,184,0.12)');
+      draw.axes(ctx, w, h, ox, oy, 'rgba(203,213,225,0.6)');
+      draw.neonLine(ctx, (c) => {
+        if (v.isFunc) {
+          for (let px = 40; px <= w - 40; px += 4) {
+            const x = (px - ox) / sc;
+            const y = 0.25 * x * x - 1.2;
+            const py = oy - y * sc;
+            if (px === 40) c.moveTo(px, py);
+            else c.lineTo(px, py);
+          }
+        } else {
+          c.arc(ox, oy, sc * 2.1, 0, Math.PI * 2);
         }
+      }, '#60a5fa', 3, 0.28);
+
+      // Sweeping holographic scanner laser
+      const lx = ox + Math.sin(t * 1.65) * sc * 1.65;
+      const laserCol = v.isFunc ? '#34d399' : '#f87171';
+      draw.neonLine(ctx, (c) => { c.moveTo(lx, 18); c.lineTo(lx, h - 18); }, laserCol, 2.2, 0.3);
+
+      // Live intersection spark markers
+      const relX = (lx - ox) / sc;
+      if (v.isFunc) {
+        const iy = oy - (0.25 * relX * relX - 1.2) * sc;
+        draw.glowOrb(ctx, lx, iy, 6.5, '#34d399', '');
       } else {
-        ctx.arc(ox, oy, sc * 2.1, 0, Math.PI * 2);
+        const r2 = 2.1 * 2.1 - relX * relX;
+        if (r2 > 0) {
+          const dy = Math.sqrt(r2) * sc;
+          draw.glowOrb(ctx, lx, oy - dy, 6.5, '#f87171', '');
+          draw.glowOrb(ctx, lx, oy + dy, 6.5, '#f87171', '');
+        }
       }
-      ctx.stroke();
-      // Sweeping vertical line
-      const lx = ox + Math.sin(t * 1.4) * sc * 1.6;
-      ctx.setLineDash([6, 4]);
-      ctx.strokeStyle = v.isFunc ? pal.emerald : pal.danger;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(lx, 18);
-      ctx.lineTo(lx, h - 18);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-      draw.badge(ctx, lang === 'en' ? 'Vertical Line Test' : 'Ujian Garis Mencancang', 14, 14, pal.card, pal.text);
+      draw.hudTag(ctx, lang === 'en' ? '⚡ LASER LINE TEST' : '⚡ UJIAN GARIS LASER', 14, 14, laserCol);
       return;
     }
 
     if (v.kind === 'arrow') {
-      const leftX = w * 0.28;
-      const rightX = w * 0.72;
-      ctx.save();
-      draw.roundRect(ctx, leftX - 46, h * 0.2, 92, h * 0.62, 42);
-      ctx.fillStyle = pal.bgAlt;
-      ctx.strokeStyle = pal.primary;
-      ctx.lineWidth = 2;
-      ctx.fill();
-      ctx.stroke();
-      draw.roundRect(ctx, rightX - 46, h * 0.2, 92, h * 0.62, 42);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = pal.text;
-      ctx.font = '700 13px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('Domain (X)', leftX, h * 0.14);
-      ctx.fillText(lang === 'en' ? 'Codomain (Y)' : 'Kodomain (Y)', rightX, h * 0.14);
-
+      const leftX = w * 0.26;
+      const rightX = w * 0.74;
       const dom = v.dom || [1, 2, 3];
       const cod = v.cod || [2, 4, 6, 8];
       const links = v.links || [[0, 0], [1, 1], [2, 2]];
-      dom.forEach((val, i) => {
-        const y = h * 0.34 + i * ((h * 0.36) / Math.max(1, dom.length - 1));
-        ctx.fillStyle = pal.primary;
-        ctx.beginPath();
-        ctx.arc(leftX, y, 6, 0, Math.PI * 2);
+      ctx.save();
+      // Glowing glass energy pods
+      const drawPod = (cx, col, title) => {
+        draw.roundRect(ctx, cx - 54, h * 0.2, 108, h * 0.64, 48);
+        const pg = ctx.createLinearGradient(cx - 54, h * 0.2, cx + 54, h * 0.84);
+        pg.addColorStop(0, 'rgba(15, 23, 42, 0.85)');
+        pg.addColorStop(1, 'rgba(30, 41, 59, 0.65)');
+        ctx.fillStyle = pg;
         ctx.fill();
-        ctx.fillStyle = pal.text;
-        ctx.fillText(String(val), leftX - 22, y + 4);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '800 12px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(title, cx, h * 0.14);
+      };
+      drawPod(leftX, '#38bdf8', 'Domain (X)');
+      drawPod(rightX, '#2dd4bf', lang === 'en' ? 'Codomain (Y)' : 'Kodomain (Y)');
+
+      // Pulsing energy beams connecting mapped nodes
+      links.forEach((lk, li) => {
+        const y1 = h * 0.34 + lk[0] * ((h * 0.38) / Math.max(1, dom.length - 1));
+        const y2 = h * 0.3 + lk[1] * ((h * 0.45) / Math.max(1, cod.length - 1));
+        const beamCol = li % 2 === 0 ? '#2dd4bf' : '#fbbf24';
+        draw.energyBeam(ctx, leftX + 12, y1, rightX - 12, y2, beamCol, t + li * 0.35, 1);
+      });
+
+      dom.forEach((val, i) => {
+        const y = h * 0.34 + i * ((h * 0.38) / Math.max(1, dom.length - 1));
+        draw.glowOrb(ctx, leftX, y, 10, '#38bdf8', String(val));
       });
       cod.forEach((val, i) => {
-        const y = h * 0.3 + i * ((h * 0.44) / Math.max(1, cod.length - 1));
+        const y = h * 0.3 + i * ((h * 0.45) / Math.max(1, cod.length - 1));
         const used = links.some((lk) => lk[1] === i);
-        ctx.fillStyle = used ? pal.emerald : pal.muted;
-        ctx.beginPath();
-        ctx.arc(rightX, y, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = pal.text;
-        ctx.fillText(String(val), rightX + 22, y + 4);
-      });
-      links.forEach((lk) => {
-        const y1 = h * 0.34 + lk[0] * ((h * 0.36) / Math.max(1, dom.length - 1));
-        const y2 = h * 0.3 + lk[1] * ((h * 0.44) / Math.max(1, cod.length - 1));
-        draw.arrow(ctx, leftX + 8, y1, rightX - 8, y2, pal.teal, 2);
+        draw.glowOrb(ctx, rightX, y, used ? 10 : 8, used ? '#34d399' : '#475569', String(val));
       });
       ctx.restore();
+      draw.hudTag(ctx, lang === 'en' ? 'MAPPING CORE' : 'TERAS PEMETAAN', 14, 14, accent);
       return;
     }
 
-    // Default: Conveyor Belt Function Machine
-    const beltY = h * 0.62;
-    draw.grid(ctx, w, h, 0, 0, 40, pal.grid);
-    // Conveyor track
+    // Default: Luminous Cyber Conveyor Belt Function Machine
+    const beltY = h * 0.64;
     ctx.save();
-    ctx.fillStyle = isDark ? '#334155' : '#cbd5e1';
-    draw.roundRect(ctx, 30, beltY, w - 60, 18, 9);
+    // Glowing conveyor rail
+    draw.roundRect(ctx, 26, beltY, w - 52, 20, 10);
+    ctx.fillStyle = '#0f172a';
     ctx.fill();
-    // Moving belt stripes
-    const stripeOff = (t * 48) % 28;
-    ctx.strokeStyle = isDark ? '#475569' : '#94a3b8';
+    ctx.strokeStyle = accent;
     ctx.lineWidth = 2;
-    for (let sx = 40 + stripeOff; sx < w - 40; sx += 28) {
+    ctx.stroke();
+    const beltSpd = fever ? 110 : 62;
+    const stripeOff = (t * beltSpd) % 28;
+    ctx.strokeStyle = accent + '88';
+    ctx.lineWidth = 2.5;
+    for (let sx = 38 + stripeOff; sx < w - 38; sx += 28) {
       ctx.beginPath();
-      ctx.moveTo(sx, beltY + 3);
-      ctx.lineTo(sx - 6, beltY + 15);
+      ctx.moveTo(sx, beltY + 4);
+      ctx.lineTo(sx - 8, beltY + 16);
       ctx.stroke();
     }
 
-    // Animated Input orb
-    const phase = (t * 0.55) % 1;
-    const inOrbX = 65 + phase * (w * 0.3 - 65);
-    const outOrbX = w * 0.7 + phase * (w - 85 - w * 0.7);
-    ctx.fillStyle = pal.amber;
-    ctx.beginPath();
-    ctx.arc(inOrbX, beltY - 22, 18, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.font = '800 13px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(v.inLabel || 'x', inOrbX, beltY - 22);
+    // Animated Input / Output Energy Orbs (boosted burst on actionPhase)
+    const phase = s.answered ? (s.correct ? Math.min(1, 0.3 + ap * 0.7) : 0.4) : (t * (fever ? 0.85 : 0.58)) % 1;
+    const inOrbX = 66 + phase * (w * 0.32 - 66);
+    const outOrbX = w * 0.68 + phase * (w - 82 - w * 0.68);
+    draw.glowOrb(ctx, inOrbX, beltY - 24, 20, '#f59e0b', v.inLabel || 'x');
+    const outCol = s.answered && s.correct === false ? '#ef4444' : '#10b981';
+    draw.glowOrb(ctx, outOrbX, beltY - 24, 20 + (s.answered && s.correct ? Math.sin(ap * Math.PI) * 7 : 0), outCol, v.outLabel || (s.round?.inputType === 'slider' ? String(roundVal(s.sliderValue, 1)) : '?'));
 
-    ctx.fillStyle = s.answered && s.correct === false ? pal.danger : pal.emerald;
-    ctx.beginPath();
-    ctx.arc(outOrbX, beltY - 22, 18, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.fillText(v.outLabel || (s.round?.inputType === 'slider' ? String(roundVal(s.sliderValue, 1)) : '?'), outOrbX, beltY - 22);
-
-    // Central glowing machine box(es)
+    // Central reactor chamber(s)
     const boxes = v.machines || [v.label || 'f(x)'];
-    const gap = 18;
-    const bw = boxes.length > 1 ? Math.min(130, (w * 0.44 - gap) / 2) : Math.min(180, w * 0.34);
+    const gap = 22;
+    const bw = boxes.length > 1 ? Math.min(138, (w * 0.48 - gap) / 2) : Math.min(194, w * 0.38);
     const totalW = bw * boxes.length + gap * (boxes.length - 1);
     const startX = (w - totalW) / 2;
     boxes.forEach((lbl, idx) => {
       const bx = startX + idx * (bw + gap);
-      const by = h * 0.28;
-      const bh = h * 0.34;
-      draw.roundRect(ctx, bx, by, bw, bh, 14);
-      ctx.fillStyle = idx % 2 === 0 ? pal.primary : pal.teal;
+      const by = h * 0.25;
+      const bh = h * 0.38;
+      const col = idx % 2 === 0 ? '#3b82f6' : '#14b8a6';
+      draw.roundRect(ctx, bx, by, bw, bh, 16);
+      const bg = ctx.createLinearGradient(bx, by, bx, by + bh);
+      bg.addColorStop(0, col);
+      bg.addColorStop(1, '#0f172a');
+      ctx.fillStyle = bg;
       ctx.fill();
-      ctx.strokeStyle = isDark ? '#93c5fd' : '#1e3a8a';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = fever ? '#fbbf24' : '#93c5fd';
+      ctx.lineWidth = 2.4;
       ctx.stroke();
 
-      // Rotating gear icon top-right
-      const gx = bx + bw - 18;
-      const gy = by + 18;
+      // Rotating reactor gear
+      const gx = bx + bw - 20;
+      const gy = by + 20;
       ctx.save();
       ctx.translate(gx, gy);
-      ctx.rotate(t * (idx % 2 === 0 ? 1.8 : -1.8));
-      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+      ctx.rotate(t * (fever ? 4.5 : 2.1) * (idx % 2 === 0 ? 1 : -1));
+      ctx.strokeStyle = '#fde68a';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(0, 0, 7, 0, Math.PI * 2);
@@ -248,21 +238,21 @@ window.AddMathApp = window.AddMathApp || {};
         const a = (k * Math.PI) / 3;
         ctx.beginPath();
         ctx.moveTo(Math.cos(a) * 7, Math.sin(a) * 7);
-        ctx.lineTo(Math.cos(a) * 11, Math.sin(a) * 11);
+        ctx.lineTo(Math.cos(a) * 12, Math.sin(a) * 12);
         ctx.stroke();
       }
       ctx.restore();
 
-      ctx.fillStyle = '#fff';
-      ctx.font = '800 14px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 15px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(lbl, bx + bw / 2, by + bh / 2 + 4);
+      ctx.fillText(lbl, bx + bw / 2, by + bh / 2 + 6);
     });
     if (boxes.length === 2) {
-      draw.arrow(ctx, startX + bw + 2, h * 0.45, startX + bw + gap - 2, h * 0.45, pal.amber, 2.5);
+      draw.energyBeam(ctx, startX + bw, h * 0.44, startX + bw + gap, h * 0.44, '#fbbf24', t, 1);
     }
-    draw.badge(ctx, v.badge || (lang === 'en' ? 'Function Machine' : 'Mesin Fungsi'), 14, 14, pal.card, pal.text);
+    draw.hudTag(ctx, v.badge || (lang === 'en' ? '⚡ FUNCTION REACTOR' : '⚡ REAKTOR FUNGSI'), 14, 14, accent);
     ctx.restore();
   }
 
@@ -655,99 +645,110 @@ window.AddMathApp = window.AddMathApp || {};
   });
 
   // =========================================================================
-  // GAME 2: parabola-archer (Form 4, f4-c2, f4-c3)
+  // GAME 2: parabola-archer (Form 4, f4-c2, f4-c3) — Neon Archery Range
   // =========================================================================
   function drawParabola(ctx, w, h, s, lang, isDark) {
-    const pal = draw.palette(isDark);
-    ctx.fillStyle = pal.bg;
-    ctx.fillRect(0, 0, w, h);
-
     const v = s.visual || {};
+    const t = s.t || 0;
+    const ap = s.actionPhase || 0;
+    const fever = Boolean(s.fever);
+    const accent = fever ? '#f59e0b' : '#2dd4bf';
+    draw.arcadeBg(ctx, w, h, t, accent, fever);
+
     const a = v.a !== undefined ? v.a : 1;
     const hV = v.h !== undefined ? v.h : 0;
     const kV = v.k !== undefined ? v.k : -2;
     const ox = w * 0.5;
     const oy = h * 0.56;
     const sc = Math.min(w, h) / 14;
-    draw.grid(ctx, w, h, ox, oy, sc, pal.grid);
-    draw.axes(ctx, w, h, ox, oy, pal.axis);
+    draw.grid(ctx, w, h, ox, oy, sc, 'rgba(148,163,184,0.11)');
+    draw.axes(ctx, w, h, ox, oy, 'rgba(203,213,225,0.62)');
 
-    // Axis of symmetry dashed line
+    // Axis of symmetry laser
     const symX = (s.round?.inputType === 'slider' && v.sliderTarget === 'h') ? s.sliderValue : hV;
     ctx.save();
-    ctx.setLineDash([5, 5]);
-    ctx.strokeStyle = pal.amber;
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(ox + symX * sc, 16);
-    ctx.lineTo(ox + symX * sc, h - 16);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.setLineDash([6, 5]);
+    draw.neonLine(ctx, (c) => {
+      c.moveTo(ox + symX * sc, 16);
+      c.lineTo(ox + symX * sc, h - 16);
+    }, '#fbbf24', 1.8, 0.22);
+    ctx.restore();
 
-    // Shaded inequality region if specified
-    if (v.shade) {
-      ctx.fillStyle = isDark ? 'rgba(52,211,153,0.18)' : 'rgba(5,150,105,0.14)';
+    // Shaded inequality plasma region
+    if (v.shade && v.r1 !== undefined && v.r2 !== undefined) {
+      ctx.save();
+      const sg = ctx.createLinearGradient(0, 16, 0, h - 16);
+      sg.addColorStop(0, 'rgba(52,211,153,0.06)');
+      sg.addColorStop(0.5, 'rgba(52,211,153,0.24)');
+      sg.addColorStop(1, 'rgba(52,211,153,0.06)');
+      ctx.fillStyle = sg;
       ctx.fillRect(ox + v.r1 * sc, 16, (v.r2 - v.r1) * sc, h - 32);
+      ctx.restore();
     }
 
-    // Parabola curve
-    ctx.strokeStyle = pal.primary;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    let started = false;
-    for (let px = 12; px <= w - 12; px += 3) {
-      const x = (px - ox) / sc;
-      const y = a * (x - hV) * (x - hV) + kV;
-      const py = oy - y * sc;
-      if (py < -40 || py > h + 40) {
-        started = false;
-        continue;
+    // Glowing parabola trajectory
+    draw.neonLine(ctx, (c) => {
+      let started = false;
+      for (let px = 14; px <= w - 14; px += 3) {
+        const x = (px - ox) / sc;
+        const y = a * (x - hV) * (x - hV) + kV;
+        const py = oy - y * sc;
+        if (py < -40 || py > h + 40) { started = false; continue; }
+        if (!started) { c.moveTo(px, py); started = true; }
+        else c.lineTo(px, py);
       }
-      if (!started) { ctx.moveTo(px, py); started = true; }
-      else ctx.lineTo(px, py);
-    }
-    ctx.stroke();
+    }, s.answered && s.correct === false ? '#f87171' : '#38bdf8', 3, 0.3);
 
-    // Optional intersecting line
+    // Optional intersecting laser line
     if (v.line) {
       const { m, c } = v.line;
-      ctx.strokeStyle = pal.danger;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      const xL = (10 - ox) / sc;
-      const xR = (w - 10 - ox) / sc;
-      ctx.moveTo(10, oy - (m * xL + c) * sc);
-      ctx.lineTo(w - 10, oy - (m * xR + c) * sc);
-      ctx.stroke();
+      draw.neonLine(ctx, (cc) => {
+        const xL = (12 - ox) / sc;
+        const xR = (w - 12 - ox) / sc;
+        cc.moveTo(12, oy - (m * xL + c) * sc);
+        cc.lineTo(w - 12, oy - (m * xR + c) * sc);
+      }, '#fb7185', 2.4, 0.25);
     }
 
-    // Target rings on roots
+    // Glowing target rings on roots
     if (v.r1 !== undefined && v.r2 !== undefined) {
       [v.r1, v.r2].forEach((r) => {
         const rx = ox + r * sc;
-        ctx.strokeStyle = pal.emerald;
+        ctx.save();
+        ctx.strokeStyle = '#34d399';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(rx, oy, 9 + Math.sin(s.t * 4) * 2, 0, Math.PI * 2);
+        ctx.arc(rx, oy, 11 + Math.sin(t * 5) * 2.5, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.fillStyle = pal.emerald;
-        ctx.beginPath();
-        ctx.arc(rx, oy, 3.5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.restore();
+        draw.glowOrb(ctx, rx, oy, 5.5, '#34d399', '');
       });
     }
 
-    // Vertex glow
+    // Vertex crystal beacon
     const vx = ox + hV * sc;
     const vy = oy - kV * sc;
     if (vy >= 8 && vy <= h - 8) {
-      ctx.fillStyle = pal.amber;
-      ctx.beginPath();
-      ctx.arc(vx, vy, 6 + Math.sin(s.t * 3.5) * 1.4, 0, Math.PI * 2);
-      ctx.fill();
+      draw.glowOrb(ctx, vx, vy, 8 + Math.sin(t * 4) * 1.6, '#fbbf24', '');
     }
-    ctx.restore();
-    draw.badge(ctx, v.badge || 'y = a(x-h)² + k', 14, 14, pal.card, pal.text);
+
+    // Streaking neon energy arrow flying along parabola
+    const arrowU = s.answered ? Math.min(1, ap * 1.2) : ((t * 0.38) % 1);
+    const arrowX = -4.5 + arrowU * 9.0;
+    const arrowY = a * (arrowX - hV) * (arrowX - hV) + kV;
+    const apx = ox + arrowX * sc;
+    const apy = oy - arrowY * sc;
+    if (apx > 10 && apx < w - 10 && apy > 10 && apy < h - 10) {
+      const slope = 2 * a * (arrowX - hV);
+      const ang = Math.atan2(-slope, 1);
+      ctx.save();
+      ctx.translate(apx, apy);
+      ctx.rotate(ang);
+      draw.star(ctx, 0, 0, s.answered && s.correct ? 12 : 8.5, '#fde68a', t * 6);
+      ctx.restore();
+    }
+
+    draw.hudTag(ctx, v.badge || '🎯 y = a(x-h)² + k', 14, 14, accent);
   }
 
   const parabolaLevels = [
@@ -1156,92 +1157,99 @@ window.AddMathApp = window.AddMathApp || {};
   });
 
   // =========================================================================
-  // GAME 3: log-alchemy (Form 4, f4-c4, f4-c5, f4-c10)
+  // GAME 3: log-alchemy (Form 4, f4-c4, f4-c5, f4-c10) — Arcane Neon Lab
   // =========================================================================
   function drawLogAlchemy(ctx, w, h, s, lang, isDark) {
-    const pal = draw.palette(isDark);
-    ctx.fillStyle = pal.bg;
-    ctx.fillRect(0, 0, w, h);
     const v = s.visual || {};
     const t = s.t || 0;
+    const ap = s.actionPhase || 0;
+    const fever = Boolean(s.fever);
+    const accent = fever ? '#f59e0b' : '#a78bfa';
+    draw.arcadeBg(ctx, w, h, t, accent, fever);
 
     if (v.kind === 'bars') {
       const vals = v.bars || [2, 5, 8, 11];
       const maxV = Math.max(1, ...vals.map((x) => Math.abs(x)));
       const chartW = w - 90;
       const baseY = h - 46;
-      const bw = Math.min(54, chartW / vals.length - 16);
+      const bw = Math.min(58, chartW / vals.length - 16);
       const startX = (w - (bw * vals.length + 16 * (vals.length - 1))) / 2;
       ctx.save();
-      ctx.strokeStyle = pal.axis;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(36, baseY);
-      ctx.lineTo(w - 36, baseY);
-      ctx.stroke();
+      draw.neonLine(ctx, (c) => { c.moveTo(32, baseY); c.lineTo(w - 32, baseY); }, '#38bdf8', 1.8, 0.2);
+
+      // Trend beam connecting tops
+      const tops = [];
       vals.forEach((val, i) => {
-        const bh = Math.max(16, (Math.abs(val) / maxV) * (h - 115));
-        const pulse = 1 + Math.sin(t * 2.5 + i) * 0.02;
+        const bh = Math.max(18, (Math.abs(val) / maxV) * (h - 118));
+        const pulse = 1 + Math.sin(t * 3 + i * 0.7) * 0.03;
         const x = startX + i * (bw + 16);
         const y = baseY - bh * pulse;
-        draw.roundRect(ctx, x, y, bw, bh * pulse, 8);
-        ctx.fillStyle = i === vals.length - 1 ? pal.amber : (i % 2 === 0 ? pal.primary : pal.teal);
+        tops.push([x + bw / 2, y]);
+        const c1 = i === vals.length - 1 ? '#fbbf24' : (i % 2 === 0 ? '#60a5fa' : '#2dd4bf');
+        const bg = ctx.createLinearGradient(x, y, x, baseY);
+        bg.addColorStop(0, c1);
+        bg.addColorStop(1, c1 + '22');
+        draw.roundRect(ctx, x, y, bw, bh * pulse, 9);
+        ctx.fillStyle = bg;
         ctx.fill();
-        ctx.fillStyle = pal.text;
+        ctx.strokeStyle = c1;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
         ctx.font = '800 12px "Plus Jakarta Sans", system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(String(val), x + bw / 2, y - 8);
-        ctx.fillStyle = pal.muted;
+        ctx.fillText(String(val), x + bw / 2, y - 10);
+        ctx.fillStyle = '#94a3b8';
         ctx.fillText(v.labels ? v.labels[i] : 'T' + (i + 1), x + bw / 2, baseY + 18);
       });
+      draw.neonLine(ctx, (c) => {
+        tops.forEach((pt, idx) => (idx === 0 ? c.moveTo(pt[0], pt[1]) : c.lineTo(pt[0], pt[1])));
+      }, '#fbbf24', 2, 0.24);
       ctx.restore();
-      draw.badge(ctx, v.badge || 'AP / GP', 14, 14, pal.card, pal.text);
+      draw.hudTag(ctx, v.badge || '🧪 AP / GP ENERGY', 14, 14, accent);
       return;
     }
 
-    // Alchemy potions combining two runes
-    draw.grid(ctx, w, h, 0, 0, 44, pal.grid);
-    const leftX = w * 0.25;
+    // Arcane rotating rune circles behind orbs
+    const leftX = w * 0.23;
     const midX = w * 0.5;
-    const rightX = w * 0.75;
-    const cy = h * 0.55;
+    const rightX = w * 0.77;
+    const cy = h * 0.56;
 
-    const drawFlask = (cx, lbl, color, r) => {
-      ctx.save();
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fill();
-      // neck
-      ctx.fillRect(cx - r * 0.32, cy - r * 1.45, r * 0.64, r * 0.6);
-      // bubbles
-      for (let i = 0; i < 3; i++) {
-        const by = cy - r * 0.9 - ((t * 28 + i * 16) % (r * 0.9));
-        ctx.fillStyle = 'rgba(255,255,255,0.5)';
-        ctx.beginPath();
-        ctx.arc(cx + (i - 1) * 8, by, 3.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = '#fff';
-      ctx.font = '800 15px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(lbl, cx, cy);
-      ctx.restore();
-    };
-
-    drawFlask(leftX, v.left || 'aᵐ', pal.primary, 36);
-    drawFlask(midX, v.right || 'aⁿ', pal.teal, 36);
-    drawFlask(rightX, v.out || '?', pal.amber, 42);
     ctx.save();
-    ctx.fillStyle = pal.text;
+    ctx.translate(rightX, cy);
+    ctx.rotate(t * (fever ? 1.8 : 0.7));
+    ctx.strokeStyle = 'rgba(251,191,36,0.32)';
+    ctx.setLineDash([8, 6]);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 56, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Twin energy beams fusing into the output crystal
+    draw.energyBeam(ctx, leftX + 34, cy, midX - 34, cy, '#60a5fa', t, 1);
+    draw.energyBeam(ctx, midX + 34, cy, rightX - 42, cy, '#fbbf24', t + 0.3, s.answered ? Math.max(0.4, ap) : 1);
+
+    // Levitating plasma rune orbs
+    const bob1 = Math.sin(t * 2.8) * 5;
+    const bob2 = Math.sin(t * 2.8 + 1.1) * 5;
+    const bob3 = Math.sin(t * 2.8 + 2.2) * 5;
+    draw.glowOrb(ctx, leftX, cy + bob1, 34, '#3b82f6', v.left || 'aᵐ');
+    draw.glowOrb(ctx, midX, cy + bob2, 34, '#14b8a6', v.right || 'aⁿ');
+    draw.glowOrb(ctx, rightX, cy + bob3, 40 + (s.answered && s.correct ? Math.sin(ap * Math.PI) * 8 : 0), s.answered && s.correct === false ? '#ef4444' : '#f59e0b', v.out || '?');
+
+    ctx.save();
+    ctx.fillStyle = '#fde68a';
     ctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(v.op || '×', (leftX + midX) / 2, cy);
-    ctx.fillText('=', (midX + rightX) / 2, cy);
+    ctx.fillText(v.op || '×', (leftX + midX) / 2, cy - 22);
+    ctx.fillText('=', (midX + rightX) / 2, cy - 22);
     ctx.restore();
-    draw.badge(ctx, v.badge || 'Alchemy Lab', 14, 14, pal.card, pal.text);
+    draw.hudTag(ctx, v.badge || '🧪 ALCHEMY CORE', 14, 14, accent);
   }
 
   const logLevels = [

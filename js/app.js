@@ -2570,7 +2570,9 @@ window.AddMathApp = window.AddMathApp || {};
     const navBtn = e.target.closest && e.target.closest('[data-nav]');
     if (navBtn) {
       const nextView = navBtn.getAttribute('data-nav');
-      if (currentView === 'games' && nextView !== 'games' && App.games && typeof App.games.unmount === 'function') {
+      if (nextView === 'games' && currentView === 'games' && App.games && typeof App.games.resetToHub === 'function') {
+        App.games.resetToHub();
+      } else if (currentView === 'games' && nextView !== 'games' && App.games && typeof App.games.unmount === 'function') {
         App.games.unmount();
       }
       if (currentView === 'blitz' && nextView !== 'blitz') {
