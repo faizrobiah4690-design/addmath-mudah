@@ -56,15 +56,72 @@ window.AddMathApp = window.AddMathApp || {};
     return parseStrictNum(str);
   }
 
-  // Live Quadratic Solver: e.g. "2x^2 - 7x + 3 = 0"
+  function parseNumOrFrac(str) {
+    const s = String(str || '').trim().replace(/−/g, '-');
+    if (!s) return NaN;
+    if (/^pi$/i.test(s) || s === 'π') return Math.PI;
+    if (/^-pi$/i.test(s) || s === '-π') return -Math.PI;
+    if (s.includes('/')) {
+      const parts = s.split('/');
+      if (parts.length !== 2) return NaN;
+      const num = parseStrictNum(parts[0]);
+      const den = parseStrictNum(parts[1]);
+      if (!Number.isFinite(num) || !Number.isFinite(den) || den === 0) return NaN;
+      const q = num / den;
+      return Number.isFinite(q) ? q : NaN;
+    }
+    return parseStrictNum(s);
+  }
+
+  // Parse polynomial side (up to degree 2 in x): returns { a, b, c } or null
+  function parseQuadOrLinearSide(sideStr) {
+    const s = String(sideStr || '').replace(/−/g, '-').replace(/²/g, '^2').replace(/\s+/g, '');
+    if (!s || /[+\-^]$/.test(s)) return null;
+    const tokens = s.match(/([+-]?(?:[^^+\-]|\^[+-]?)+)/g);
+    if (!tokens || tokens.join('') !== s) return null;
+    let a = 0;
+    let b = 0;
+    let c = 0;
+    for (let i = 0; i < tokens.length; i++) {
+      const tk = tokens[i];
+      if (i > 0 && !/^[+-]/.test(tk)) return null;
+      const m2 = tk.match(/^([+-]?(?:\d+\.?\d*|\.\d+)?)x\^2$/i);
+      if (m2) {
+        const coeff = parseLiveCoeff(m2[1], 1);
+        if (!Number.isFinite(coeff)) return null;
+        a += coeff;
+        continue;
+      }
+      const m1 = tk.match(/^([+-]?(?:\d+\.?\d*|\.\d+)?)x$/i);
+      if (m1) {
+        const coeff = parseLiveCoeff(m1[1], 1);
+        if (!Number.isFinite(coeff)) return null;
+        b += coeff;
+        continue;
+      }
+      const num = parseStrictNum(tk);
+      if (!Number.isFinite(num)) return null;
+      c += num;
+    }
+    if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c)) return null;
+    return { a, b, c };
+  }
+
+  // Live Quadratic Solver (also handles non-zero RHS, e.g. "2x^2 - 5x = 3" or "x^2 + 2x = 3x + 6")
   function trySolveLiveQuadratic(text, lang) {
-    const cleaned = text.replace(/−/g, '-').replace(/²/g, '^2').replace(/\s+/g, '').replace(/=0$/, '');
-    const m = cleaned.match(/^([+-]?(?:\d+\.?\d*|\.\d+)?)x\^2([+-](?:\d+\.?\d*|\.\d+)?x)?([+-](?:\d+\.?\d*|\.\d+))?$/i);
-    if (!m) return null;
-    const a = parseLiveCoeff(m[1], 1);
-    const b = m[2] ? parseLiveCoeff(m[2].replace(/x/i, ''), 1) : 0;
-    const c = m[3] ? parseStrictNum(m[3]) : 0;
-    if (!Number.isFinite(a) || a === 0 || !Number.isFinite(b) || !Number.isFinite(c)) return null;
+    const cleaned = String(text || '').replace(/−/g, '-').replace(/²/g, '^2').replace(/\s+/g, '');
+    if (!cleaned || !/x\^2/i.test(cleaned)) return null;
+    if (cleaned.includes('|') || /^f\(x\)=/i.test(cleaned) || cleaned.includes(';') || /^(d\/dx|int|∫|log|ln)/i.test(cleaned)) return null;
+    const eqParts = cleaned.split('=');
+    if (eqParts.length > 2) return null;
+    const lhs = parseQuadOrLinearSide(eqParts[0]);
+    const rhs = eqParts.length === 2 ? parseQuadOrLinearSide(eqParts[1]) : { a: 0, b: 0, c: 0 };
+    if (!lhs || !rhs) return null;
+    const a = lhs.a - rhs.a;
+    const b = lhs.b - rhs.b;
+    const c = lhs.c - rhs.c;
+    if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c)) return null;
+    if (Math.abs(a) < 1e-12) return null;
 
     const rawDisc = b * b - 4 * a * c;
     const disc = Math.abs(rawDisc) < 1e-10 ? 0 : rawDisc;
@@ -94,17 +151,279 @@ window.AddMathApp = window.AddMathApp || {};
       rootsStr = lang === 'bm' ? 'Tiada punca nyata ($\\Delta < 0$)' : 'No real roots ($\\Delta < 0$)';
     }
 
+    const hadNonZeroRhs = eqParts.length === 2 && (Math.abs(rhs.a) > 1e-12 || Math.abs(rhs.b) > 1e-12 || Math.abs(rhs.c) > 1e-12);
+    const stdPoly = U.polyTex([{ c: a, p: 2 }, { c: b, p: 1 }, { c: c, p: 0 }]);
+    const rhsNote = hadNonZeroRhs
+      ? (lang === 'bm'
+        ? `0. **Susun ke bentuk am:** $${stdPoly} = 0$\n`
+        : `0. **Rearrange to standard form:** $${stdPoly} = 0$\n`)
+      : '';
+
     return lang === 'bm'
-      ? `**Penyelesaian Persamaan Kuadratik** bagi $${U.polyTex([{ c: a, p: 2 }, { c: b, p: 1 }, { c: c, p: 0 }])} = 0$:\n` +
-        `1. **[P1] Pembezalayan (*Discriminant*):** $\\Delta = (${b})^2 - 4(${a})(${c}) = ${U.roundStr(disc)}$\n` +
+      ? `**Penyelesaian Persamaan Kuadratik** bagi $${stdPoly} = 0$:\n` +
+        rhsNote +
+        `1. **[P1] Pembezalayan (*Discriminant*):** $\\Delta = (${U.roundStr(b)})^2 - 4(${U.roundStr(a)})(${U.roundStr(c)}) = ${U.roundStr(disc)}$\n` +
         `2. **[K1] Hasil Tambah & Darab Punca (HTP & HDP):** $\\alpha + \\beta = ${U.roundStr(sor)}$, $\\alpha\\beta = ${U.roundStr(por)}$\n` +
         `3. **[J1] Punca:** ${rootsStr}\n` +
         `4. **Titik Pusingan (Verteks):** $(${U.roundStr(h)},\\; ${U.roundStr(k)})$`
-      : `**Dynamic Quadratic Solution** for $${U.polyTex([{ c: a, p: 2 }, { c: b, p: 1 }, { c: c, p: 0 }])} = 0$:\n` +
-        `1. **[P1] Discriminant:** $\\Delta = (${b})^2 - 4(${a})(${c}) = ${U.roundStr(disc)}$\n` +
+      : `**Dynamic Quadratic Solution** for $${stdPoly} = 0$:\n` +
+        rhsNote +
+        `1. **[P1] Discriminant:** $\\Delta = (${U.roundStr(b)})^2 - 4(${U.roundStr(a)})(${U.roundStr(c)}) = ${U.roundStr(disc)}$\n` +
         `2. **[K1] SOR & POR:** $\\alpha + \\beta = ${U.roundStr(sor)}$, $\\alpha\\beta = ${U.roundStr(por)}$\n` +
         `3. **[J1] Roots:** ${rootsStr}\n` +
         `4. **Turning Point (Vertex):** $(${U.roundStr(h)},\\; ${U.roundStr(k)})$`;
+  }
+
+  // Live Linear Equation Solver: e.g. "3x - 5 = 2x + 7"
+  function trySolveLiveLinear(text, lang) {
+    const cleaned = String(text || '').replace(/−/g, '-').replace(/\s+/g, '');
+    if (!cleaned.includes('=') || !/x/i.test(cleaned)) return null;
+    if (/x\^2|²|\||^f\(x\)=|;|y|^(d\/dx|int|∫|log|ln)|\^x/i.test(cleaned)) return null;
+    const eqParts = cleaned.split('=');
+    if (eqParts.length !== 2) return null;
+    const lhs = parseQuadOrLinearSide(eqParts[0]);
+    const rhs = parseQuadOrLinearSide(eqParts[1]);
+    if (!lhs || !rhs) return null;
+    if (Math.abs(lhs.a) > 1e-12 || Math.abs(rhs.a) > 1e-12) return null;
+    const B = lhs.b - rhs.b;
+    const C = rhs.c - lhs.c; // B*x = C
+    if (!Number.isFinite(B) || !Number.isFinite(C)) return null;
+    const origL = U.polyTex([{ c: lhs.b, p: 1 }, { c: lhs.c, p: 0 }]);
+    const origR = U.polyTex([{ c: rhs.b, p: 1 }, { c: rhs.c, p: 0 }]);
+    if (Math.abs(B) < 1e-12) {
+      if (Math.abs(C) < 1e-12) {
+        return lang === 'bm'
+          ? `**Persamaan Linear:** $${origL} = ${origR}$\n1. **[J1]** Kedua-dua belah seiras ($0 = 0$) — penyelesaian tak terhingga untuk semua $x \\in \\mathbb{R}$.`
+          : `**Linear Equation:** $${origL} = ${origR}$\n1. **[J1]** Identity ($0 = 0$) — infinitely many solutions for all $x \\in \\mathbb{R}$.`;
+      }
+      return lang === 'bm'
+        ? `**Persamaan Linear:** $${origL} = ${origR}$\n1. **[J1]** Bercanggah ($0 = ${U.roundStr(C)}$) — tiada penyelesaian nyata.`
+        : `**Linear Equation:** $${origL} = ${origR}$\n1. **[J1]** Contradiction ($0 = ${U.roundStr(C)}$) — no real solution.`;
+    }
+    const xVal = C / B;
+    if (!Number.isFinite(xVal)) return null;
+    const bxTex = U.polyTex([{ c: B, p: 1 }]);
+    return lang === 'bm'
+      ? `**Penyelesaian Persamaan Linear** bagi $${origL} = ${origR}$:\n` +
+        `1. **[P1] Kumpulkan sebutan $x$ dan pemalar:** $${bxTex} = ${U.roundStr(C)}$\n` +
+        `2. **[J1] Bahagi dengan ${U.roundStr(B)}:** $$x = ${U.roundStr(xVal)}$$`
+      : `**Live Linear Equation Solution** for $${origL} = ${origR}$:\n` +
+        `1. **[P1] Group $x$-terms and constants:** $${bxTex} = ${U.roundStr(C)}$\n` +
+        `2. **[J1] Divide by ${U.roundStr(B)}:** $$x = ${U.roundStr(xVal)}$$`;
+  }
+
+  // Parse linear 2-variable side (ax + by + c) -> { x, y, c }
+  function parseLin2VarSide(sideStr) {
+    const s = String(sideStr || '').replace(/−/g, '-').replace(/\s+/g, '');
+    if (!s || /[+\-^]$/.test(s)) return null;
+    const tokens = s.match(/([+-]?[^+\-]+)/g);
+    if (!tokens || tokens.join('') !== s) return null;
+    let x = 0;
+    let y = 0;
+    let c = 0;
+    for (let i = 0; i < tokens.length; i++) {
+      const tk = tokens[i];
+      if (i > 0 && !/^[+-]/.test(tk)) return null;
+      const mx = tk.match(/^([+-]?(?:\d+\.?\d*|\.\d+)?)x$/i);
+      if (mx) {
+        const v = parseLiveCoeff(mx[1], 1);
+        if (!Number.isFinite(v)) return null;
+        x += v;
+        continue;
+      }
+      const my = tk.match(/^([+-]?(?:\d+\.?\d*|\.\d+)?)y$/i);
+      if (my) {
+        const v = parseLiveCoeff(my[1], 1);
+        if (!Number.isFinite(v)) return null;
+        y += v;
+        continue;
+      }
+      const num = parseStrictNum(tk);
+      if (!Number.isFinite(num)) return null;
+      c += num;
+    }
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(c)) return null;
+    return { x, y, c };
+  }
+
+  // Live Simultaneous 2x2 Linear Solver: e.g. "2x + y = 7; x - y = 2"
+  function trySolveLiveSimultaneous2x2(text, lang) {
+    const raw = String(text || '').trim();
+    if (!raw.includes(';')) return null;
+    const eqs = raw.split(';').map((p) => p.trim()).filter(Boolean);
+    if (eqs.length !== 2) return null;
+    const parsed = [];
+    for (const eq of eqs) {
+      const parts = eq.split('=');
+      if (parts.length !== 2) return null;
+      const L = parseLin2VarSide(parts[0]);
+      const R = parseLin2VarSide(parts[1]);
+      if (!L || !R) return null;
+      parsed.push({ a: L.x - R.x, b: L.y - R.y, d: R.c - L.c });
+    }
+    const [e1, e2] = parsed;
+    if ((Math.abs(e1.a) < 1e-12 && Math.abs(e1.b) < 1e-12) || (Math.abs(e2.a) < 1e-12 && Math.abs(e2.b) < 1e-12)) return null;
+    if (![e1.a, e1.b, e1.d, e2.a, e2.b, e2.d].every(Number.isFinite)) return null;
+
+    const det = e1.a * e2.b - e2.a * e1.b;
+    const detX = e1.d * e2.b - e2.d * e1.b;
+    const detY = e1.a * e2.d - e2.a * e1.d;
+    if (!Number.isFinite(det) || !Number.isFinite(detX) || !Number.isFinite(detY)) return null;
+
+    const fmtEq = (e) => {
+      const p = U.polyTex([{ c: e.a, p: 1 }], 'x');
+      const q = e.b === 0 ? '' : (e.b > 0 ? (p === '0' ? '' : ' + ') : ' - ') + (Math.abs(e.b) === 1 ? 'y' : `${U.roundStr(Math.abs(e.b))}y`);
+      return `${p === '0' && q ? '' : p}${q} = ${U.roundStr(e.d)}`;
+    };
+
+    if (Math.abs(det) < 1e-10) {
+      const dependent = Math.abs(detX) < 1e-10 && Math.abs(detY) < 1e-10;
+      return lang === 'bm'
+        ? `**Sistem Persamaan Serentak 2×2:** $${fmtEq(e1)}$ dan $${fmtEq(e2)}$\n1. **[P1] Penentu:** $\\Delta = (${U.roundStr(e1.a)})(${U.roundStr(e2.b)}) - (${U.roundStr(e2.a)})(${U.roundStr(e1.b)}) = 0$\n2. **[J1]** ${dependent ? 'Dua garis bertindih — penyelesaian tak terhingga.' : 'Dua garis selari — tiada penyelesaian.'}`
+        : `**Simultaneous 2×2 Linear System:** $${fmtEq(e1)}$ and $${fmtEq(e2)}$\n1. **[P1] Determinant:** $\\Delta = (${U.roundStr(e1.a)})(${U.roundStr(e2.b)}) - (${U.roundStr(e2.a)})(${U.roundStr(e1.b)}) = 0$\n2. **[J1]** ${dependent ? 'Lines coincide — infinitely many solutions.' : 'Lines are parallel — no solution.'}`;
+    }
+
+    const xVal = detX / det;
+    const yVal = detY / det;
+    if (!Number.isFinite(xVal) || !Number.isFinite(yVal)) return null;
+
+    return lang === 'bm'
+      ? `**Penyelesaian Persamaan Serentak 2×2:**\n` +
+        `- (1) $${fmtEq(e1)}$\n- (2) $${fmtEq(e2)}$\n` +
+        `1. **[P1] Penentu (*Cramer*):** $\\Delta = (${U.roundStr(e1.a)})(${U.roundStr(e2.b)}) - (${U.roundStr(e2.a)})(${U.roundStr(e1.b)}) = ${U.roundStr(det)}$\n` +
+        `2. **[K1] Kira $x$ dan $y$:** $x = \\frac{${U.roundStr(detX)}}{${U.roundStr(det)}} = ${U.roundStr(xVal)}$, $y = \\frac{${U.roundStr(detY)}}{${U.roundStr(det)}} = ${U.roundStr(yVal)}$\n` +
+        `3. **[J1] Penyelesaian:** $$(x,\\; y) = (${U.roundStr(xVal)},\\; ${U.roundStr(yVal)})$$`
+      : `**Live Simultaneous 2×2 Solution:**\n` +
+        `- (1) $${fmtEq(e1)}$\n- (2) $${fmtEq(e2)}$\n` +
+        `1. **[P1] Determinant (Cramer's Rule):** $\\Delta = (${U.roundStr(e1.a)})(${U.roundStr(e2.b)}) - (${U.roundStr(e2.a)})(${U.roundStr(e1.b)}) = ${U.roundStr(det)}$\n` +
+        `2. **[K1] Solve $x$ and $y$:** $x = \\frac{${U.roundStr(detX)}}{${U.roundStr(det)}} = ${U.roundStr(xVal)}$, $y = \\frac{${U.roundStr(detY)}}{${U.roundStr(det)}} = ${U.roundStr(yVal)}$\n` +
+        `3. **[J1] Solution:** $$(x,\\; y) = (${U.roundStr(xVal)},\\; ${U.roundStr(yVal)})$$`;
+  }
+
+  // Live Two-Point Straight Line & Gradient Solver: e.g. "(1, 2), (4, 8)"
+  function trySolveLiveTwoPointLine(text, lang) {
+    const s = String(text || '').replace(/−/g, '-').trim();
+    const m = s.match(/^\(\s*([^,()]+)\s*,\s*([^,()]+)\s*\)\s*[,;]\s*\(\s*([^,()]+)\s*,\s*([^,()]+)\s*\)$/);
+    if (!m) return null;
+    const x1 = parseNumOrFrac(m[1]);
+    const y1 = parseNumOrFrac(m[2]);
+    const x2 = parseNumOrFrac(m[3]);
+    const y2 = parseNumOrFrac(m[4]);
+    if (![x1, y1, x2, y2].every(Number.isFinite)) return null;
+
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const midX = (x1 + x2) / 2;
+    const midY = (y1 + y2) / 2;
+    const dist = Math.hypot(dx, dy);
+    if (!Number.isFinite(dist)) return null;
+
+    if (Math.abs(dx) < 1e-12 && Math.abs(dy) < 1e-12) {
+      return lang === 'bm'
+        ? `**Dua Titik Bertindih:** $(${U.roundStr(x1)}, ${U.roundStr(y1)})$ dan $(${U.roundStr(x2)}, ${U.roundStr(y2)})$ adalah titik yang sama — tiada garis lurus unik.`
+        : `**Coincident Points:** $(${U.roundStr(x1)}, ${U.roundStr(y1)})$ and $(${U.roundStr(x2)}, ${U.roundStr(y2)})$ are identical — no unique straight line.`;
+    }
+    if (Math.abs(dx) < 1e-12) {
+      return lang === 'bm'
+        ? `**Persamaan Garis Lurus Melalui $(${U.roundStr(x1)}, ${U.roundStr(y1)})$ & $(${U.roundStr(x2)}, ${U.roundStr(y2)})$:**\n` +
+          `1. **[P1] Kecerunan:** $m = \\frac{${U.roundStr(dy)}}{0}$ — tak tertakrif (garis mencancang)\n` +
+          `2. **[J1] Persamaan:** $$x = ${U.roundStr(x1)}$$\n` +
+          `3. **Titik Tengah & Jarak:** $M = (${U.roundStr(midX)}, ${U.roundStr(midY)})$, $d = ${U.roundStr(dist)}$`
+        : `**Straight Line Through $(${U.roundStr(x1)}, ${U.roundStr(y1)})$ & $(${U.roundStr(x2)}, ${U.roundStr(y2)})$:**\n` +
+          `1. **[P1] Gradient:** $m = \\frac{${U.roundStr(dy)}}{0}$, the gradient is undefined (vertical line)\n` +
+          `2. **[J1] Equation:** $$x = ${U.roundStr(x1)}$$\n` +
+          `3. **Midpoint & Distance:** $M = (${U.roundStr(midX)}, ${U.roundStr(midY)})$, $d = ${U.roundStr(dist)}$`;
+    }
+    const grad = dy / dx;
+    const c = y1 - grad * x1;
+    if (!Number.isFinite(grad) || !Number.isFinite(c)) return null;
+    const eqTex = `y = ${U.polyTex([{ c: grad, p: 1 }, { c, p: 0 }])}`;
+    return lang === 'bm'
+      ? `**Persamaan Garis Lurus Melalui $(${U.roundStr(x1)}, ${U.roundStr(y1)})$ & $(${U.roundStr(x2)}, ${U.roundStr(y2)})$:**\n` +
+        `1. **[P1] Kecerunan:** $m = \\frac{${U.roundStr(y2)} - (${U.roundStr(y1)})}{${U.roundStr(x2)} - (${U.roundStr(x1)})} = ${U.roundStr(grad)}$\n` +
+        `2. **[K1] Pintasan-$y$:** $c = ${U.roundStr(y1)} - (${U.roundStr(grad)})(${U.roundStr(x1)}) = ${U.roundStr(c)}$\n` +
+        `3. **[J1] Persamaan Garis Lurus:** $$${eqTex}$$\n` +
+        `4. **Bonus:** Titik tengah $M = (${U.roundStr(midX)}, ${U.roundStr(midY)})$, jarak $d = ${U.roundStr(dist)}$`
+      : `**Straight Line Through $(${U.roundStr(x1)}, ${U.roundStr(y1)})$ & $(${U.roundStr(x2)}, ${U.roundStr(y2)})$:**\n` +
+        `1. **[P1] Gradient:** $m = \\frac{${U.roundStr(y2)} - (${U.roundStr(y1)})}{${U.roundStr(x2)} - (${U.roundStr(x1)})} = ${U.roundStr(grad)}$\n` +
+        `2. **[K1] $y$-intercept:** $c = ${U.roundStr(y1)} - (${U.roundStr(grad)})(${U.roundStr(x1)}) = ${U.roundStr(c)}$\n` +
+        `3. **[J1] Line Equation:** $$${eqTex}$$\n` +
+        `4. **Bonus:** Midpoint $M = (${U.roundStr(midX)}, ${U.roundStr(midY)})$, distance $d = ${U.roundStr(dist)}$`;
+  }
+
+  // Live Log & Exponential Solver: "log_2(8)", "log2(8)", "log(100)", "ln(10)", "2^x = 16"
+  function trySolveLiveLogExp(text, lang) {
+    const s = String(text || '').replace(/−/g, '-').replace(/\s+/g, '');
+    // Logarithm evaluation
+    const lm = s.match(/^(?:log_?(\d+\.?\d*|\.\d+)|lg|log|ln)\(([^()]+)\)$/i);
+    if (lm) {
+      let base;
+      let baseLabel;
+      if (/^ln\(/i.test(s)) {
+        base = Math.E;
+        baseLabel = 'e';
+      } else if (lm[1]) {
+        base = parseStrictNum(lm[1]);
+        baseLabel = U.roundStr(base);
+      } else {
+        base = 10;
+        baseLabel = '10';
+      }
+      const arg = parseNumOrFrac(lm[2]);
+      if (!Number.isFinite(base) || !Number.isFinite(arg)) return null;
+      if (base <= 0 || Math.abs(base - 1) < 1e-12) {
+        return lang === 'bm'
+          ? `**Input Tidak Sah:** Asas logaritma $a$ mesti memenuhi $a > 0$ dan $a \\ne 1$.`
+          : `**Invalid Input:** Logarithm base $a$ must satisfy $a > 0$ and $a \\ne 1$.`;
+      }
+      if (arg <= 0) {
+        return lang === 'bm'
+          ? `**Input Tidak Sah:** Nilai dalam logaritma mesti positif ($b > 0$).`
+          : `**Invalid Input:** The argument inside a logarithm must be positive ($b > 0$).`;
+      }
+      const val = Math.log(arg) / Math.log(base);
+      if (!Number.isFinite(val)) return null;
+      const cleanVal = Math.abs(val - Math.round(val)) < 1e-9 ? Math.round(val) : val;
+      const logTex = baseLabel === 'e' ? `\\ln(${U.roundStr(arg)})` : `\\log_{${baseLabel}}(${U.roundStr(arg)})`;
+      return lang === 'bm'
+        ? `**Penilaian Logaritma Langsung** bagi $${logTex}$:\n` +
+          `1. **[P1] Tukar Asas:** $${logTex} = \\frac{\\ln(${U.roundStr(arg)})}{\\ln(${baseLabel})}$\n` +
+          `2. **[J1] Nilai Tepat / Penghampiran:** $$${logTex} = ${U.roundStr(cleanVal)}$$`
+        : `**Live Logarithm Evaluation** for $${logTex}$:\n` +
+          `1. **[P1] Change of Base:** $${logTex} = \\frac{\\ln(${U.roundStr(arg)})}{\\ln(${baseLabel})}$\n` +
+          `2. **[J1] Result:** $$${logTex} = ${U.roundStr(cleanVal)}$$`;
+    }
+
+    // Simple exponential equation a^x = b
+    const em = s.match(/^([+-]?(?:\d+\.?\d*|\.\d+))\^x=([+-]?(?:\d+\.?\d*|\.\d+))$/i);
+    if (em) {
+      const a = parseStrictNum(em[1]);
+      const b = parseStrictNum(em[2]);
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+      if (a <= 0 || Math.abs(a - 1) < 1e-12) {
+        return lang === 'bm'
+          ? `**Input Tidak Sah:** Asas eksponen $a$ mesti memenuhi $a > 0$ dan $a \\ne 1$.`
+          : `**Invalid Input:** Exponential base $a$ must satisfy $a > 0$ and $a \\ne 1$.`;
+      }
+      if (b <= 0) {
+        return lang === 'bm'
+          ? `**Tiada Penyelesaian Nyata:** Bagi $${U.roundStr(a)}^x = ${U.roundStr(b)}$, nilai eksponen sentiasa positif ($${U.roundStr(a)}^x > 0$).`
+          : `**No Real Solution:** For $${U.roundStr(a)}^x = ${U.roundStr(b)}$, an exponential expression with positive base is always positive ($${U.roundStr(a)}^x > 0$).`;
+      }
+      const xVal = Math.log(b) / Math.log(a);
+      if (!Number.isFinite(xVal)) return null;
+      const cleanX = Math.abs(xVal - Math.round(xVal)) < 1e-9 ? Math.round(xVal) : xVal;
+      return lang === 'bm'
+        ? `**Penyelesaian Persamaan Indeks** bagi $${U.roundStr(a)}^x = ${U.roundStr(b)}$:\n` +
+          `1. **[P1] Ambil logaritma kedua-dua belah:** $x \\log_{10}(${U.roundStr(a)}) = \\log_{10}(${U.roundStr(b)})$\n` +
+          `2. **[K1] Asingkan $x$:** $x = \\frac{\\log_{10}(${U.roundStr(b)})}{\\log_{10}(${U.roundStr(a)})}$\n` +
+          `3. **[J1] Penyelesaian:** $$x = ${U.roundStr(cleanX)}$$`
+        : `**Live Exponential Equation Solution** for $${U.roundStr(a)}^x = ${U.roundStr(b)}$:\n` +
+          `1. **[P1] Take logs on both sides:** $x \\log_{10}(${U.roundStr(a)}) = \\log_{10}(${U.roundStr(b)})$\n` +
+          `2. **[K1] Isolate $x$:** $x = \\frac{\\log_{10}(${U.roundStr(b)})}{\\log_{10}(${U.roundStr(a)})}$\n` +
+          `3. **[J1] Result:** $$x = ${U.roundStr(cleanX)}$$`;
+    }
+    return null;
   }
 
   // Live Modulus Equation Solver: e.g. "|2x - 5| = 9"
@@ -215,6 +534,103 @@ window.AddMathApp = window.AddMathApp || {};
           `3. **[J1]** Sum to infinity: ${sInfLine}`;
     }
     return null;
+  }
+
+  // Live Definite Polynomial Integral Solver: e.g. "int(0, 2, 3x^2 + 1)"
+  function trySolveLiveDefiniteIntegral(text, lang) {
+    const raw = String(text || '').trim();
+    const m = raw.match(/^(?:int|kamirkan|integrate|∫)\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*(.+)\s*\)\s*(?:dx)?$/i);
+    if (!m) return null;
+    const a = parseNumOrFrac(m[1]);
+    const b = parseNumOrFrac(m[2]);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+
+    let body = m[3].replace(/dx$/i, '').replace(/−/g, '-').replace(/²/g, '^2').replace(/³/g, '^3').replace(/\s+/g, '');
+    if (!body || /[+\-^]$/.test(body)) return null;
+
+    const tokens = body.match(/([+-]?(?:[^^+\-]|\^[+-]?)+)/g);
+    if (!tokens || tokens.join('') !== body) return null;
+
+    const terms = [];
+    for (let idx = 0; idx < tokens.length; idx++) {
+      const tk = tokens[idx];
+      if (idx > 0 && !/^[+-]/.test(tk)) return null;
+      const tm = tk.match(/^([+-]?(?:\d+\.?\d*|\.\d+)?)x(?:\^([+-]?\d+))?$/i);
+      if (tm) {
+        const c = parseLiveCoeff(tm[1], 1);
+        const p = tm[2] !== undefined ? parseInt(tm[2], 10) : 1;
+        if (!Number.isFinite(c) || !Number.isFinite(p)) return null;
+        terms.push({ c, p });
+      } else {
+        const num = parseStrictNum(tk);
+        if (!Number.isFinite(num)) return null;
+        terms.push({ c: num, p: 0 });
+      }
+    }
+
+    const lo = Math.min(a, b);
+    const hi = Math.max(a, b);
+    const hasLogSingularity = terms.some((t) => Math.abs(t.c) >= 1e-9 && t.p === -1 && lo <= 0 && hi >= 0);
+    if (hasLogSingularity) {
+      return lang === 'bm'
+        ? `**Pengamiran Tentu Tidak Tertakrif:** Selang $[${U.roundStr(lo)}, ${U.roundStr(hi)}]$ merangkumi $x = 0$ bagi sebutan $x^{-1}$ ($\\frac{1}{x}$).`
+        : `**Definite Integral Undefined:** The interval $[${U.roundStr(lo)}, ${U.roundStr(hi)}]$ contains $x = 0$ for the $x^{-1}$ ($\\frac{1}{x}$) term.`;
+    }
+    const hasNegPoleAtZero = terms.some((t) => Math.abs(t.c) >= 1e-9 && t.p < -1 && lo <= 0 && hi >= 0);
+    if (hasNegPoleAtZero) {
+      return lang === 'bm'
+        ? `**Pengamiran Tentu Tidak Tertakrif:** Fungsi mempunyai ketakselanjaran di $x = 0$ dalam selang $[${U.roundStr(lo)}, ${U.roundStr(hi)}]$.`
+        : `**Definite Integral Undefined:** The integrand has a discontinuity at $x = 0$ inside $[${U.roundStr(lo)}, ${U.roundStr(hi)}]$.`;
+    }
+
+    const evalAnti = (xVal) => {
+      let total = 0;
+      for (const t of terms) {
+        if (Math.abs(t.c) < 1e-9) continue;
+        if (t.p === -1) {
+          total += t.c * Math.log(Math.abs(xVal));
+        } else {
+          const np = t.p + 1;
+          total += (t.c / np) * Math.pow(xVal, np);
+        }
+      }
+      return total;
+    };
+
+    const fb = evalAnti(b);
+    const fa = evalAnti(a);
+    const ans = fb - fa;
+    if (!Number.isFinite(fb) || !Number.isFinite(fa) || !Number.isFinite(ans)) {
+      return lang === 'bm'
+        ? `**Had Berangka Terlampaui:** Nilai kamiran tentu ini terlalu besar untuk dikira secara terhingga.`
+        : `**Numerical Limit Exceeded:** The definite integral value exceeds finite floating-point limits.`;
+    }
+
+    const origTex = U.polyTex(terms);
+    const nonZeroTerms = terms.filter((t) => Math.abs(t.c) >= 1e-9);
+    const iParts = nonZeroTerms.map((t) => {
+      if (t.p === -1) {
+        const c = U.round(t.c, 4);
+        if (c === 1) return '\\ln|x|';
+        if (c === -1) return '-\\ln|x|';
+        return `${U.roundStr(c)}\\ln|x|`;
+      }
+      const np = t.p + 1;
+      const nc = t.c / np;
+      const coeffStr = Number.isInteger(nc) ? (nc === 1 ? '' : (nc === -1 ? '-' : String(nc))) : U.fracTex(t.c, np);
+      return np === 1 ? `${coeffStr}x` : `${coeffStr}x^{${np}}`;
+    });
+    const antiTex = iParts.length ? iParts.join(' + ').replace(/\+\s*-/g, '- ') : '0';
+
+    return lang === 'bm'
+      ? `**Pengamiran Tentu Langsung** bagi $\\int_{${U.roundStr(a)}}^{${U.roundStr(b)}} (${origTex})\\,dx$:\n` +
+        `1. **[P1] Cari antiterbitan:** $\\left[${antiTex}\\right]_{${U.roundStr(a)}}^{${U.roundStr(b)}}$\n` +
+        `2. **[K1] Gantikan had atas tolak had bawah:** $F(${U.roundStr(b)}) - F(${U.roundStr(a)}) = ${U.roundStr(fb)} - (${U.roundStr(fa)})$\n` +
+        `3. **[J1] Nilai Akhir:** $$\\int_{${U.roundStr(a)}}^{${U.roundStr(b)}} (${origTex})\\,dx = ${U.roundStr(ans)}$$`
+      : `**Live Definite Integration** for $\\int_{${U.roundStr(a)}}^{${U.roundStr(b)}} (${origTex})\\,dx$:\n` +
+        `1. **[P1] Find the antiderivative:** $\\left[${antiTex}\\right]_{${U.roundStr(a)}}^{${U.roundStr(b)}}$\n` +
+        `2. **[K1] Substitute upper minus lower limit:** $F(${U.roundStr(b)}) - F(${U.roundStr(a)}) = ${U.roundStr(fb)} - (${U.roundStr(fa)})$\n` +
+        `3. **[J1] Final Value:** $$\\int_{${U.roundStr(a)}}^{${U.roundStr(b)}} (${origTex})\\,dx = ${U.roundStr(ans)}$$`;
   }
 
   // Live Polynomial Calculus Solver: e.g. "d/dx(3x^3 - 5x^2 + 4x - 2)" or "int(6x^2 - 4x + 5)"
@@ -539,8 +955,20 @@ window.AddMathApp = window.AddMathApp || {};
     const msg = String(userMessage || '').trim();
 
     // 1. Live dynamic math solvers (100% computed on-the-fly from student's own input!)
+    const simOut = trySolveLiveSimultaneous2x2(msg, l);
+    if (simOut) return simOut;
+
+    const lineOut = trySolveLiveTwoPointLine(msg, l);
+    if (lineOut) return lineOut;
+
     const quadOut = trySolveLiveQuadratic(msg, l);
     if (quadOut) return quadOut;
+
+    const linOut = trySolveLiveLinear(msg, l);
+    if (linOut) return linOut;
+
+    const logExpOut = trySolveLiveLogExp(msg, l);
+    if (logExpOut) return logExpOut;
 
     const modOut = trySolveLiveModulus(msg, l);
     if (modOut) return modOut;
@@ -550,6 +978,9 @@ window.AddMathApp = window.AddMathApp || {};
 
     const seqOut = trySolveLiveSequence(msg, l);
     if (seqOut) return seqOut;
+
+    const defIntOut = trySolveLiveDefiniteIntegral(msg, l);
+    if (defIntOut) return defIntOut;
 
     const calcOut = trySolveLiveCalculus(msg, l);
     if (calcOut) return calcOut;
@@ -669,15 +1100,17 @@ window.AddMathApp = window.AddMathApp || {};
 
     return l === 'bm'
       ? `Saya boleh mengira dan menjana langkah kerja secara langsung! Cuba taip:\n` +
-        `- Persamaan kuadratik: \`2x^2 - 5x - 3 = 0\`\n` +
-        `- Kalkulus pembezaan / pengamiran: \`d/dx(3x^3 - 5x^2 + 4x)\` atau \`int(6x^2 - 4x + 5)\`\n` +
-        `- Nilai mutlak / fungsi: \`|2x - 4| = 10\` atau \`f(x) = 4x - 7\`\n` +
+        `- Linear / kuadratik: \`3x - 5 = 2x + 7\` atau \`2x^2 - 5x = 3\`\n` +
+        `- Serentak 2×2 / dua titik: \`2x + y = 7; x - y = 2\` atau \`(1, 2), (4, 8)\`\n` +
+        `- Kalkulus (termasuk tentu): \`d/dx(3x^3 - 5x^2 + 4x)\` atau \`int(0, 2, 3x^2 + 1)\`\n` +
+        `- Log / eksponen / modulus / fungsi: \`log2(8)\`, \`2^x = 16\`, \`|2x - 4| = 10\`, \`f(x) = 4x - 7\`\n` +
         `- Jujukan janjang: \`24, 12, 6\` atau \`4, 11, 18\`\n` +
         `- Atau tanya sebarang konsep berkaitan **${chTitle}**!`
       : `I can calculate and generate live working steps! Try typing:\n` +
-        `- A quadratic: \`2x^2 - 5x - 3 = 0\`\n` +
-        `- Calculus derivative / integral: \`d/dx(3x^3 - 5x^2 + 4x)\` or \`int(6x^2 - 4x + 5)\`\n` +
-        `- Modulus / function: \`|2x - 4| = 10\` or \`f(x) = 4x - 7\`\n` +
+        `- Linear / quadratic: \`3x - 5 = 2x + 7\` or \`2x^2 - 5x = 3\`\n` +
+        `- Simultaneous 2×2 / two-point line: \`2x + y = 7; x - y = 2\` or \`(1, 2), (4, 8)\`\n` +
+        `- Calculus (incl. definite): \`d/dx(3x^3 - 5x^2 + 4x)\` or \`int(0, 2, 3x^2 + 1)\`\n` +
+        `- Log / exponential / modulus / function: \`log2(8)\`, \`2^x = 16\`, \`|2x - 4| = 10\`, \`f(x) = 4x - 7\`\n` +
         `- Progression sequence: \`24, 12, 6\` or \`4, 11, 18\`\n` +
         `- Or ask any concept question about **${chTitle}**!`;
   }

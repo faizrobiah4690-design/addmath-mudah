@@ -3,6 +3,7 @@ import { runTier1 } from './test_content_integrity.mjs';
 import { runTier2 } from './test_boundary_cases.mjs';
 import { runBrowserTiers } from './test_browser_e2e.mjs';
 import { runTier5 } from './test_tier5_adversarial.mjs';
+import { runGamesAndAudit } from './test_games_and_audit.mjs';
 
 const { strict, tiers } = parseCliArgs();
 const wantTier = (n) => !tiers || tiers.includes(n);
@@ -10,7 +11,7 @@ const wantTier = (n) => !tiers || tiers.includes(n);
 const startedAt = Date.now();
 const results = [];
 
-console.log(`AddMath Mudah E2E Test Suite — Mode: ${strict ? 'STRICT (M6 Gate)' : 'BASELINE'} | Tiers: ${tiers ? tiers.join(',') : '1,2,3,4,5'}`);
+console.log(`AddMath Mudah E2E Test Suite — Mode: ${strict ? 'STRICT (M6 Gate)' : 'BASELINE'} | Tiers: ${tiers ? tiers.join(',') : '1,2,3,4,5,6'}`);
 
 if (wantTier(1)) {
   results.push(await runTier1({ strict }));
@@ -23,6 +24,9 @@ if (wantTier(3) || wantTier(4)) {
 }
 if (wantTier(5)) {
   results.push(await runTier5({ strict }));
+}
+if (!tiers) {
+  results.push(await runGamesAndAudit({ strict }));
 }
 
 const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(2);

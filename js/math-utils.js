@@ -274,7 +274,30 @@ window.AddMathApp = window.AddMathApp || {};
     return parseStudentAtom(s);
   }
 
-  // Smart Answer Evaluator + SPM Trap Detector
+  function classifyTrapErrorCode(feedbackStr) {
+    const s = String(feedbackStr || '');
+    if (/\[P\]/i.test(s)) return 'P';
+    if (/\[K\]/i.test(s)) return 'K';
+    return 'J';
+  }
+
+  function getLocalizedConceptRule(question, lang) {
+    const rule = question && question.intentMeta && question.intentMeta.conceptRule;
+    if (!rule) return '';
+    if (typeof rule === 'object') {
+      const val = rule[lang];
+      return typeof val === 'string' ? val.trim() : '';
+    }
+    if (lang === 'en') return '';
+    return String(rule).trim();
+  }
+
+  function approxVal(a, b, relTol = 0.015, absTol = 0.05) {
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+    return Math.abs(a - b) <= Math.max(absTol, Math.abs(b) * relTol);
+  }
+
+  // Smart Answer Evaluator + SPM Trap Detector + Misconception Error Classifier (P/K/J)
   function evaluateAnswer(question, userInput, lang) {
     const l = lang || App.lang || 'bm';
     const raw = (userInput === null || userInput === undefined) ? '' : String(userInput).trim();
@@ -286,25 +309,39 @@ window.AddMathApp = window.AddMathApp || {};
       };
     }
 
+    const conceptRule = getLocalizedConceptRule(question, l);
+    const ruleSuffix = conceptRule
+      ? (l === 'bm' ? ` (Rujuk konsep: ${conceptRule})` : ` (Key rule: ${conceptRule})`)
+      : '';
+
     if (question.answerType === 'choice') {
       const cleanedChoice = String(raw).replace(/[).]/g, '').trim();
       const isOk = cleanedChoice === String(question.correctValue);
       if (!isOk && Array.isArray(question.traps)) {
         for (const trap of question.traps) {
           if (cleanedChoice === String(trap.value)) {
+            const msg = t(trap.message, l);
             return {
               correct: false,
               trapHit: true,
-              feedback: t(trap.message, l)
+              errorCode: classifyTrapErrorCode(msg),
+              feedback: msg
             };
           }
         }
       }
+      if (isOk) {
+        return {
+          correct: true,
+          feedback: l === 'bm' ? 'Tepat sekali! Konsep awak sangat kukuh.' : 'Spot on! Your conceptual understanding is solid.'
+        };
+      }
       return {
-        correct: isOk,
-        feedback: isOk
-          ? (l === 'bm' ? 'Tepat sekali! Konsep awak sangat kukuh.' : 'Spot on! Your conceptual understanding is solid.')
-          : (l === 'bm' ? 'Kurang tepat. Cuba semak semula kata kunci soalan atau klik "Bimbing Langkah demi Langkah".' : 'Not quite right. Re-check the key condition or click "Guide Me Step-by-Step".')
+        correct: false,
+        errorCode: 'P',
+        feedback: l === 'bm'
+          ? `Kurang tepat. Cuba semak semula kata kunci soalan atau klik "Bimbing Langkah demi Langkah".${ruleSuffix}`
+          : `Not quite right. Re-check the key condition or click "Guide Me Step-by-Step".${ruleSuffix}`
       };
     }
 
@@ -319,6 +356,7 @@ window.AddMathApp = window.AddMathApp || {};
       if (parts.length < 2) {
         return {
           correct: false,
+          errorCode: 'J',
           feedback: l === 'bm'
             ? 'Soalan ini mempunyai 2 nilai jawapan. Sila pisahkan dengan koma (contoh: 2, -5).'
             : 'This question requires 2 values. Separate them with a comma (e.g., 2, -5).'
@@ -327,6 +365,7 @@ window.AddMathApp = window.AddMathApp || {};
       if (parts.length > 2) {
         return {
           correct: false,
+          errorCode: 'J',
           feedback: l === 'bm'
             ? 'Soalan ini memerlukan tepat 2 nilai sahaja (contoh: 2, -5).'
             : 'This question requires exactly 2 values (e.g., 2, -5).'
@@ -337,6 +376,7 @@ window.AddMathApp = window.AddMathApp || {};
       if (!Number.isFinite(u1) || !Number.isFinite(u2)) {
         return {
           correct: false,
+          errorCode: 'J',
           feedback: l === 'bm'
             ? 'Format nombor tidak dikenali. Masukkan dua nombor sah dipisahkan dengan koma (contoh: 2, -5).'
             : 'Number format not recognized. Enter two valid numbers separated by a comma (e.g., 2, -5).'
@@ -360,6 +400,7 @@ window.AddMathApp = window.AddMathApp || {};
         return {
           correct: false,
           trapHit: true,
+          errorCode: 'J',
           feedback: l === 'bm'
             ? 'Hampir tepat! Nilai awak betul tetapi tertukar susunan koordinat (x, y).'
             : 'Almost there! Your values are right, but the ordered pair (x, y) is swapped.'
@@ -377,10 +418,12 @@ window.AddMathApp = window.AddMathApp || {};
               const hitDirect = Math.abs(u1 - t1) <= trapTol1 && Math.abs(u2 - t2) <= trapTol2;
               const hitSwapped = !ordered && Math.abs(u1 - t2) <= trapTol2 && Math.abs(u2 - t1) <= trapTol1;
               if (hitDirect || hitSwapped) {
+                const msg = t(trap.message, l);
                 return {
                   correct: false,
                   trapHit: true,
-                  feedback: t(trap.message, l)
+                  errorCode: classifyTrapErrorCode(msg),
+                  feedback: msg
                 };
               }
             }
@@ -389,10 +432,12 @@ window.AddMathApp = window.AddMathApp || {};
             if (Number.isFinite(trapVal)) {
               const trapTol = Math.max(tol, Math.abs(trapVal) * 0.01);
               if (Math.abs(u1 - trapVal) <= trapTol || Math.abs(u2 - trapVal) <= trapTol) {
+                const msg = t(trap.message, l);
                 return {
                   correct: false,
                   trapHit: true,
-                  feedback: t(trap.message, l)
+                  errorCode: classifyTrapErrorCode(msg),
+                  feedback: msg
                 };
               }
             }
@@ -406,16 +451,42 @@ window.AddMathApp = window.AddMathApp || {};
         return {
           correct: false,
           trapHit: true,
+          errorCode: 'J',
           feedback: l === 'bm'
             ? 'Cuai Tanda (+/-): Nilai angka awak betul, tetapi tanda positif/negatif terbalik! Semak semula pemfaktoran (x - a)(x - b) = 0.'
             : 'Sign Diagnosis (+/-): Your magnitudes are right, but the signs are inverted! Check your factorization (x - a)(x - b) = 0.'
         };
       }
+      // Check partial match (1 of 2 values correct)
+      const oneMatch = Math.abs(u1 - c1) <= tol1 || Math.abs(u2 - c2) <= tol2 ||
+        (!ordered && (Math.abs(u1 - c2) <= tol2 || Math.abs(u2 - c1) <= tol1));
+      if (oneMatch) {
+        return {
+          correct: false,
+          errorCode: 'K',
+          feedback: l === 'bm'
+            ? `Hampir tepat! Salah satu nilai awak sudah betul — semak semula nilai kedua.${ruleSuffix}`
+            : `Almost there! One of your two values is correct — double-check the other one.${ruleSuffix}`
+        };
+      }
+      // Check rounding near-miss on pair
+      const nearDirect = Math.abs(u1 - c1) <= Math.max(0.5, Math.abs(c1) * 0.08) && Math.abs(u2 - c2) <= Math.max(0.5, Math.abs(c2) * 0.08);
+      const nearSwapped = !ordered && Math.abs(u1 - c2) <= Math.max(0.5, Math.abs(c2) * 0.08) && Math.abs(u2 - c1) <= Math.max(0.5, Math.abs(c1) * 0.08);
+      if (nearDirect || nearSwapped) {
+        return {
+          correct: false,
+          errorCode: 'J',
+          feedback: l === 'bm'
+            ? 'Hampir tepat! Kedua-dua nilai sangat dekat dengan jawapan sebenar — semak pembundaran perpuluhan awak.'
+            : 'Very close! Both values are near the exact target — check your decimal rounding.'
+        };
+      }
       return {
         correct: false,
+        errorCode: 'K',
         feedback: l === 'bm'
-          ? 'Jawapan belum tepat. Klik "Bimbing Langkah demi Langkah" untuk semak jalan kerja awak.'
-          : 'Not quite accurate yet. Click "Guide Me Step-by-Step" to check your working.'
+          ? `Jawapan belum tepat. Klik "Bimbing Langkah demi Langkah" untuk semak jalan kerja awak.${ruleSuffix}`
+          : `Not quite accurate yet. Click "Guide Me Step-by-Step" to check your working.${ruleSuffix}`
       };
     }
 
@@ -424,6 +495,7 @@ window.AddMathApp = window.AddMathApp || {};
     if (!Number.isFinite(val)) {
       return {
         correct: false,
+        errorCode: 'J',
         feedback: l === 'bm'
           ? 'Format nombor tidak dikenali. Masukkan perpuluhan (cth: 3.25) atau pecahan (cth: 13/4).'
           : 'Number format not recognized. Enter a decimal (e.g., 3.25) or fraction (e.g., 13/4).'
@@ -448,31 +520,138 @@ window.AddMathApp = window.AddMathApp || {};
         if (trap.value === null || trap.value === undefined || trap.value === '') continue;
         const trapVal = Number(trap.value);
         if (Number.isFinite(trapVal) && Math.abs(val - trapVal) <= Math.max(tol, Math.abs(trapVal) * 0.01)) {
+          const msg = t(trap.message, l);
           return {
             correct: false,
             trapHit: true,
-            feedback: t(trap.message, l)
+            errorCode: classifyTrapErrorCode(msg),
+            feedback: msg
           };
         }
       }
     }
 
-    // Generic sign error check
+    // (a) Generic sign flip check
     if (Math.abs(target) > 1e-6 && Math.abs(val + target) <= dynamicTol) {
       return {
         correct: false,
         trapHit: true,
+        errorCode: 'J',
         feedback: l === 'bm'
           ? 'Cuai Tanda (+/-): Angka awak sudah betul, tetapi tanda positif/negatif terbalik! Semak semula tanda semasa ganti nilai.'
           : 'Sign Error Detected (+/-): Your magnitude is right, but the positive/negative sign is flipped! Re-check signs during substitution.'
       };
     }
 
+    // (d) Intermediate step stop check (matches a non-final guidedStep)
+    if (Array.isArray(question.guidedSteps) && question.guidedSteps.length > 1) {
+      for (let i = 0; i < question.guidedSteps.length - 1; i++) {
+        const gs = question.guidedSteps[i];
+        const exp = parseStudentNumber(gs && gs.expected);
+        if (Number.isFinite(exp) && Math.abs(val - exp) <= Math.max(tol, Math.abs(exp) * 0.01)) {
+          return {
+            correct: false,
+            trapHit: true,
+            errorCode: 'K',
+            feedback: l === 'bm'
+              ? `Berhenti Separuh Jalan [K]: Nilai awak betul untuk Langkah ${i + 1}! Teruskan pengiraan ke langkah seterusnya untuk jawapan akhir.`
+              : `Stopped Mid-Way [K]: Your value matches Step ${i + 1}! Keep going to complete the remaining step for the final answer.`
+          };
+        }
+      }
+    }
+
+    // (b) Reciprocal flip check (1/target)
+    if (Math.abs(target) > 1e-6 && Math.abs(target - 1) > 1e-6 && Math.abs(target + 1) > 1e-6 && approxVal(val, 1 / target, 0.02, 0.02)) {
+      return {
+        correct: false,
+        trapHit: true,
+        errorCode: 'K',
+        feedback: l === 'bm'
+          ? 'Pecahan / Songsangan Terbalik [K]: Jawapan awak hampir menyamai salingan (1/jawapan). Semak semula pengangka dan penyebut!'
+          : 'Reciprocal Flip [K]: Your answer matches the reciprocal (1/target). Double-check which quantity goes on top (numerator) vs bottom (denominator)!'
+      };
+    }
+
+    // (c) Factor of 2 / half slip
+    if (Math.abs(target) > 1e-6 && (approxVal(val, 2 * target, 0.015, 0.03) || approxVal(val, target / 2, 0.015, 0.03))) {
+      const doubled = Math.abs(val - 2 * target) < Math.abs(val - target / 2);
+      return {
+        correct: false,
+        trapHit: true,
+        errorCode: 'K',
+        feedback: l === 'bm'
+          ? (doubled
+            ? 'Ralat Faktor 2 [K]: Jawapan awak adalah tepat dua kali ganda jawapan sebenar! Semak sama ada awak terlupa bahagi 2 (cth: ½ tapak × tinggi atau 2a).'
+            : 'Ralat Faktor ½ [K]: Jawapan awak adalah separuh daripada jawapan sebenar! Semak sama ada awak terlupa darab 2.')
+          : (doubled
+            ? 'Factor-of-2 Slip [K]: Your answer is double the target! Check whether you missed dividing by 2 (e.g., ½ factor or denominator 2a).'
+            : 'Half-Factor Slip [K]: Your answer is half the target! Check whether you missed multiplying by 2.')
+      };
+    }
+
+    // (e) Degree / Radian conversion slip
+    if (Math.abs(target) > 0.05) {
+      const asDeg = (target * 180) / Math.PI;
+      const asRad = (target * Math.PI) / 180;
+      if (approxVal(val, asDeg, 0.02, 0.05) || approxVal(val, asRad, 0.02, 0.02)) {
+        return {
+          correct: false,
+          trapHit: true,
+          errorCode: 'P',
+          feedback: l === 'bm'
+            ? 'Tersilap Unit Darjah / Radian [P]: Semak mod kalkulator (DEG vs RAD) dan pastikan rumus sukatan membulat guna radian!'
+            : 'Degree / Radian Unit Slip [P]: Check your calculator mode (DEG vs RAD) and verify whether the formula requires radians!'
+        };
+      }
+    }
+
+    // (g) Decimal place / x10 / div10 slip
+    if (
+      Math.abs(target) > 1e-6 &&
+      (approxVal(val, target * 10, 0.015, 0.02) ||
+        approxVal(val, target / 10, 0.015, 0.02) ||
+        approxVal(val, target * 100, 0.015, 0.02) ||
+        approxVal(val, target / 100, 0.015, 0.02))
+    ) {
+      return {
+        correct: false,
+        trapHit: true,
+        errorCode: 'J',
+        feedback: l === 'bm'
+          ? 'Titik Perpuluhan / Faktor 10 [J]: Angka bererti awak betul, tetapi titik perpuluhan lari (×10/÷10 atau peratus vs perpuluhan).'
+          : 'Decimal Place / ×10 Slip [J]: Your digits match, but the decimal point shifted (×10/÷10 or percentage vs decimal).'
+      };
+    }
+
+    // (f) Rounding / near-miss
+    if (Math.abs(val - target) <= Math.max(0.5, Math.abs(target) * 0.08)) {
+      return {
+        correct: false,
+        trapHit: true,
+        errorCode: 'J',
+        feedback: l === 'bm'
+          ? 'Hampir Tepat (Ralat Pembundaran) [J]: Jawapan awak sangat dekat! Elakkan bundar terlalu awal pada langkah pertengahan — simpan 4–5 angka bererti.'
+          : 'Very Close (Rounding Near-Miss) [J]: Your answer is close to the target! Avoid rounding too early in intermediate steps — keep 4–5 significant figures.'
+      };
+    }
+
+    // (h) General fallback with direction/sign cue & conceptRule
+    let dirHint;
+    if (target !== 0 && val * target < 0) {
+      dirHint = l === 'bm' ? 'Tanda positif/negatif tidak sepadan dengan jawapan sebenar.' : 'The sign (+/−) does not match the expected answer.';
+    } else if (val > target) {
+      dirHint = l === 'bm' ? 'Nilai awak terlalu besar berbanding jawapan sebenar.' : 'Your value is too high compared to the target.';
+    } else {
+      dirHint = l === 'bm' ? 'Nilai awak terlalu kecil berbanding jawapan sebenar.' : 'Your value is too low compared to the target.';
+    }
+
     return {
       correct: false,
+      errorCode: 'K',
       feedback: l === 'bm'
-        ? 'Jawapan belum tepat. Cuba semak langkah kiraan atau tekan "Bimbing Langkah demi Langkah".'
-        : 'Not quite right yet. Check your calculation steps or click "Guide Me Step-by-Step".'
+        ? `Jawapan belum tepat: ${dirHint}${ruleSuffix} Semak langkah kiraan atau tekan "Bimbing Langkah demi Langkah".`
+        : `Not quite right yet: ${dirHint}${ruleSuffix} Check your calculation steps or click "Guide Me Step-by-Step".`
     };
   }
 

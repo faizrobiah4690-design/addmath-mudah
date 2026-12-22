@@ -1,5 +1,17 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const SCREENSHOT_DIR = 'C:\\Users\\sklei\\.gemini\\antigravity\\brain\\415edf26-6ed6-4100-8aac-cd33bf4bb0c1';
+async function saveShot(page, name) {
+  fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  const outPath = path.join(SCREENSHOT_DIR, name);
+  if (page.raw && typeof page.raw.screenshot === 'function') {
+    await page.raw.screenshot({ path: outPath, fullPage: false });
+    return outPath;
+  }
+  return null;
+}
 import {
   REPO_ROOT,
   parseCliArgs,
@@ -190,7 +202,7 @@ export async function runBrowserTiers({ strict = false, runTier3 = true, runTier
       await runCase('T3-03', 'BM <-> EN Live Re-Render & Theme Toggle', async (page) => {
         await page.goto(server.baseUrl);
         await page.click('#btn-lang-en');
-        rep.assert('T3-03', (await page.evaluate(() => document.getElementById('brand-sub').textContent.includes('Form 4 & 5'))), 'Home EN brand-sub');
+        rep.assert('T3-03', (await page.evaluate(() => /F4\s*&\s*F5|Form 4\s*&\s*5/i.test(document.getElementById('brand-sub').textContent))), 'Home EN brand-sub');
 
         await page.click('#side-main-nav [data-nav="learn"]');
         for (const sub of ['concept', 'bank', 'solver', 'practice']) {
@@ -231,8 +243,15 @@ export async function runBrowserTiers({ strict = false, runTier3 = true, runTier
         await page.click('.poster-strip [data-open-poster="f4-c1"]');
         await page.waitForSelector('#poster-lightbox-root .poster-modal-box');
         await assertDomMathAndMediaClean(page, 'T3-04 modal open');
+        const xpAfterOpen = await getXp(page);
+        rep.assert('T3-04', xpAfterOpen === xp0, `Expected 0 passive XP on opening poster (${xp0}->${xpAfterOpen})`);
+
+        // Active Poster Quick-Check awards +15 XP once when answered correctly
+        const correctIdx = await page.evaluate(() => window.AddMathApp.onboarding.getPosterQuickCheck('f4-c1').ans);
+        await page.click(`#poster-lightbox-root [data-poster-qc-idx="${correctIdx}"]`);
+        await page.waitForFunction(() => document.getElementById('hdr-xp')?.textContent !== '0 XP');
         const xp1 = await getXp(page);
-        rep.assert('T3-04', xp1 === xp0 + 15, `Expected +15 XP on first poster view (${xp0}->${xp1})`);
+        rep.assert('T3-04', xp1 === xp0 + 15, `Expected +15 XP on correct Poster Quick-Check (${xp0}->${xp1})`);
 
         // Next & Prev wrapping across 1/18 <-> 18/18
         await page.click('#poster-lightbox-root .poster-modal-hdr button[data-open-poster="f5-c8"]');
@@ -461,7 +480,7 @@ export async function runBrowserTiers({ strict = false, runTier3 = true, runTier
         await page.waitForSelector('#tutor-stream .msg-bot');
         await assertDomMathAndMediaClean(page, 'T3-10 tutor init');
 
-        await page.click('[data-tutor-chip="2x^2 - 7x + 3 = 0"]');
+        await page.click('[data-tutor-chip="3x - 5 = 2x + 7"]');
         await page.waitForFunction(() => document.querySelectorAll('#tutor-stream .msg-bot').length >= 2);
         await assertDomMathAndMediaClean(page, 'T3-10 tutor chip', { expectMath: true });
 
@@ -541,6 +560,232 @@ export async function runBrowserTiers({ strict = false, runTier3 = true, runTier
         },
         { offline: true }
       );
+
+      // T3-13: Onboarding Profile + 6-Q Diagnostic + Recommended Chapters + Exam Countdown
+      await runCase('T3-13', 'Onboarding Profile + 6-Q Diagnostic + Recommended Chapters + Exam Countdown', async (page) => {
+        await page.goto(server.baseUrl);
+        await page.waitForSelector('#onb-name');
+        await page.fill('#onb-name', 'Aiman');
+        await page.selectOption('#onb-form', '4');
+        await page.selectOption('#onb-grade', 'A');
+        await page.fill('#onb-exam-date', '2027-11-15');
+        await page.selectOption('#onb-comfort', 'beginner');
+        await page.click('#btn-start-diag');
+        await page.waitForSelector('[data-diag-opt="0"]');
+
+        for (let i = 0; i < 6; i++) {
+          await page.click('[data-diag-opt="0"]');
+          if (i < 5) {
+            await page.click('#btn-diag-next');
+          } else {
+            await page.click('#btn-diag-finish');
+          }
+        }
+        await page.waitForSelector('#btn-close-diag-done');
+        const diagResultTxt = await page.evaluate(() => document.getElementById('main-view')?.textContent || '');
+        rep.assert('T3-13', /\d\s*\/\s*6/.test(diagResultTxt), `Expected diagnostic score /6 in result`);
+        await page.click('#btn-close-diag-done');
+        await page.waitForSelector('.study-plan-hdr');
+        const planTxt = await page.evaluate(() => document.getElementById('main-view')?.textContent || '');
+        rep.assert('T3-13', /Aiman/.test(planTxt) && /hari|days/i.test(planTxt), 'Expected student name and exam countdown on Home banner');
+        rep.assert('T3-13', (await page.evaluate(() => document.querySelectorAll('#main-view .chap-card').length)) === 18, 'Expected all 18 chap cards visible after onboarding');
+        await assertDomMathAndMediaClean(page, 'T3-13 home onboarded');
+        const overflowDesk = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+        rep.assert('T3-13', !overflowDesk, 'Desktop horizontal overflow on Home after onboarding');
+        await saveShot(page, 'verify_home_desktop.png');
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.waitForTimeout(120);
+        const overflowMob = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+        rep.assert('T3-13', !overflowMob, 'Mobile 390x844 horizontal overflow on Home after onboarding');
+        await saveShot(page, 'verify_home_mobile.png');
+      });
+
+      // T3-14: Untimed Study Quiz Mode + Zero Negative Score + Blitz Missed Review
+      await runCase('T3-14', 'Untimed Study Quiz Mode + Zero Negative Score + Blitz Missed Review', async (page) => {
+        await page.goto(server.baseUrl);
+        await page.click('#side-main-nav [data-nav="blitz"]');
+        await page.waitForSelector('#btn-start-study-quiz');
+        await page.click('#btn-start-study-quiz');
+        await page.waitForSelector('[data-blitz-opt="0"]');
+        await page.click('[data-blitz-opt="0"]');
+        await page.waitForSelector('#btn-study-next');
+        const studyFeedback = await page.evaluate(() => document.getElementById('main-view')?.textContent || '');
+        rep.assert('T3-14', !/-\d+\s*(mata|pts|markah)/i.test(studyFeedback), 'Study quiz must never show negative score');
+        rep.assert('T3-14', studyFeedback.length > 100, 'Expected explanation feedback after Study Quiz answer');
+        await page.click('#btn-study-next');
+        await page.click('#btn-end-blitz');
+        await page.waitForSelector('#btn-start-blitz');
+
+        // Run Timed Blitz and verify summary + zero negative score + missed review (when wrong)
+        await page.click('#btn-start-blitz');
+        await page.waitForSelector('[data-blitz-opt="0"]');
+        for (let q = 0; q < 4; q++) {
+          await page.waitForSelector('[data-blitz-opt="0"]');
+          await page.waitForFunction(() => !document.querySelector('.blitz-opt.blitz-correct, .blitz-opt.blitz-wrong'));
+          await page.click('[data-blitz-opt="0"]');
+          await page.waitForSelector('.blitz-opt.blitz-correct');
+          await page.waitForFunction(() => !document.querySelector('.blitz-opt.blitz-correct, .blitz-opt.blitz-wrong'));
+        }
+        await page.click('#btn-end-blitz');
+        await page.waitForSelector('#btn-start-blitz');
+        const blitzSum = await page.evaluate(() => ({
+          txt: document.getElementById('main-view')?.textContent || '',
+          missed: document.querySelectorAll('.quiz-missed-item').length,
+          scoreMatch: (document.getElementById('main-view')?.textContent || '').match(/(\d+)\s*\/\s*4\s+(betul|correct)/i)
+        }));
+        rep.assert('T3-14', Boolean(blitzSum.scoreMatch), `Expected X/4 summary in Blitz, got: ${blitzSum.txt.slice(0, 140)}`);
+        if (blitzSum.scoreMatch && Number(blitzSum.scoreMatch[1]) < 4) {
+          rep.assert('T3-14', blitzSum.missed >= 1, 'Expected missed-questions explanation review items when answers wrong');
+        }
+        await assertDomMathAndMediaClean(page, 'T3-14 blitz missed review');
+      });
+
+      // T3-15: Error Radar on Generic Wrong Answer + Legend + Parent Report + Backup + DSKP & Privacy
+      await runCase('T3-15', 'Error Radar Generic Wrong + Legend + Parent Report + Backup + DSKP/Privacy', async (page) => {
+        await page.goto(server.baseUrl);
+        await installQuestionSpy(page);
+        await page.click('#main-view .chap-card[data-open-chap="f4-c1"]');
+        await page.click('.mode-tabs .mode-tab[data-subtab="practice"]');
+        await page.waitForSelector('#practice-ans-input');
+        // Audit #2: verify TP1-2 is default active tier
+        const activeTierText = await page.evaluate(() => document.querySelector('[data-tier="1"].btn-primary')?.textContent || '');
+        rep.assert('T3-15', /TP1|Asas|Easy/i.test(activeTierText), `Expected TP1-2 default tier, got "${activeTierText}"`);
+
+        const wrongVal = await page.evaluate(() => window.__lastQ?.answerType === 'pair' ? '9999, 9999' : '999999');
+        await page.fill('#practice-ans-input', wrongVal);
+        await page.click('#btn-check-ans');
+        await page.waitForSelector('#practice-feedback-box');
+        const fbHtml = await page.evaluate(() => ({
+          txt: document.getElementById('practice-feedback-box')?.textContent || '',
+          saved: JSON.parse(localStorage.getItem('addmath_mudah_state_v1') || '{}')
+        }));
+        const radarSum = (fbHtml.saved.radar?.P || 0) + (fbHtml.saved.radar?.K || 0) + (fbHtml.saved.radar?.J || 0);
+        const chapErr = fbHtml.saved.chapterErrors?.['f4-c1'] || {};
+        const chapSum = (chapErr.P || 0) + (chapErr.K || 0) + (chapErr.J || 0);
+        rep.assert('T3-15', /\[(P|K|J)\]/.test(fbHtml.txt), `Expected [P]/[K]/[J] badge on generic wrong answer feedback`);
+        rep.assert('T3-15', radarSum >= 1 && chapSum >= 1, `Expected radar (${radarSum}) & chapterErrors (${chapSum}) >= 1 after generic wrong answer`);
+
+        await page.click('#side-main-nav [data-nav="profile"]');
+        await page.waitForSelector('#btn-print-report');
+        await assertDomMathAndMediaClean(page, 'T3-15 profile', { expectMath: true });
+        const profChecks = await page.evaluate(() => {
+          const txt = document.getElementById('main-view')?.textContent || '';
+          const foot = document.getElementById('app-footer')?.textContent || '';
+          return {
+            hasLegend: Boolean(document.querySelector('.legend-box')) && /\[P\]/.test(txt) && /\[K\]/.test(txt) && /\[J\]/.test(txt) && /K1/.test(txt) && /N1/.test(txt),
+            hasReport: Boolean(document.getElementById('btn-print-report')) && Boolean(document.getElementById('btn-copy-report')) && Boolean(document.querySelector('.report-summary-grid')),
+            hasBackup: Boolean(document.getElementById('btn-export-json')) && Boolean(document.getElementById('btn-import-json')) && Boolean(document.getElementById('input-import-json')),
+            hasDskpPrivacy: /DSKP/i.test(txt) && /DSKP/i.test(foot) && /(LPM|privasi|privacy|tempatan|local)/i.test(txt + foot),
+            overflow: document.documentElement.scrollWidth > window.innerWidth
+          };
+        });
+        rep.assert('T3-15', profChecks.hasLegend, 'Missing [P]/[K]/[J] & K1/N1 legend in Profile');
+        rep.assert('T3-15', profChecks.hasReport, 'Missing Parent/Teacher Report controls in Profile');
+        rep.assert('T3-15', profChecks.hasBackup, 'Missing JSON Backup/Restore controls in Profile');
+        rep.assert('T3-15', profChecks.hasDskpPrivacy, 'Missing KSSM DSKP / Privacy notice in Profile or #app-footer');
+        rep.assert('T3-15', !profChecks.overflow, 'Desktop horizontal overflow in Profile');
+        await saveShot(page, 'verify_profile_desktop.png');
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.waitForTimeout(120);
+        const profOverflowMob = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+        rep.assert('T3-15', !profOverflowMob, 'Mobile 390x844 horizontal overflow in Profile');
+        await saveShot(page, 'verify_profile_mobile.png');
+      });
+
+      // T3-16: 7 Games Arcade Playtest (Hub, 11 levels, 3 modes, Canvas stage, correct+wrong, desktop+mobile)
+      await runCase('T3-16', '7 Games Arcade Playtest + Non-Black Canvas + Desktop/Mobile Overflow', async (page) => {
+        await page.goto(server.baseUrl);
+        await page.click('#side-main-nav [data-nav="games"]');
+        await page.waitForSelector('.gm-card');
+        const hubInfo = await page.evaluate(() => ({
+          cards: document.querySelectorAll('.gm-card').length,
+          overflow: document.documentElement.scrollWidth > window.innerWidth
+        }));
+        rep.assert('T3-16', hubInfo.cards === 7, `Expected 7 game cards in Hub, got ${hubInfo.cards}`);
+        rep.assert('T3-16', !hubInfo.overflow, 'Desktop horizontal overflow in Games Hub');
+        await saveShot(page, 'verify_games_hub_desktop.png');
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.waitForTimeout(120);
+        const hubOverflowMob = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+        rep.assert('T3-16', !hubOverflowMob, 'Mobile 390x844 horizontal overflow in Games Hub');
+        await saveShot(page, 'verify_games_hub_mobile.png');
+
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.click('[data-game-action="open-game"][data-game-id="func-factory"]');
+        await page.waitForSelector('[data-game-action="start-level"]');
+        const mapInfo = await page.evaluate(() => ({
+          levels: document.querySelectorAll('[data-game-action="start-level"]').length,
+          modes: document.querySelectorAll('[data-game-action="select-mode"]').length
+        }));
+        rep.assert('T3-16', mapInfo.levels === 11, `Expected 11 levels in func-factory, got ${mapInfo.levels}`);
+        rep.assert('T3-16', mapInfo.modes === 3, `Expected 3 modes in func-factory, got ${mapInfo.modes}`);
+
+        await page.click('[data-game-action="start-level"][data-level="1"]');
+        await page.waitForSelector('#game-stage-canvas');
+        await page.waitForTimeout(200);
+
+        const canvasCheck = await page.evaluate(() => {
+          const c = document.getElementById('game-stage-canvas');
+          if (!c || c.width === 0 || c.height === 0) return { ok: false, reason: 'zero canvas size' };
+          const ctx = c.getContext('2d');
+          const data = ctx.getImageData(0, 0, Math.min(c.width, 200), Math.min(c.height, 120)).data;
+          let nonBlack = 0;
+          let sumR = 0, sumG = 0, sumB = 0;
+          for (let i = 0; i < data.length; i += 16) {
+            const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+            sumR += r; sumG += g; sumB += b;
+            if (a > 0 && (r + g + b) > 15) nonBlack++;
+          }
+          return { ok: nonBlack > 20, nonBlack, w: c.width, h: c.height, sum: sumR + sumG + sumB };
+        });
+        rep.assert('T3-16', canvasCheck.ok, `Canvas blank/black check failed: ${JSON.stringify(canvasCheck)}`);
+        await saveShot(page, 'verify_game_stage_desktop.png');
+
+        // Round 0: intentionally wrong answer -> verify Concept Insight explanation
+        const r0 = await page.evaluate(() => window.AddMathApp.games.generateRound('func-factory', 1, 'easy', 'bm', 0));
+        if (r0.inputType === 'choice') {
+          const wrongIdx = (r0.answer + 1) % r0.options.length;
+          await page.click(`[data-game-action="choice"][data-choice-idx="${wrongIdx}"]`);
+        } else if (r0.inputType === 'number') {
+          await page.fill('#game-num-inp', '999999');
+          await page.click('[data-game-action="submit-number"]');
+        } else {
+          await page.setRangeValue('#game-slider-inp', r0.slider.max === r0.answer ? r0.slider.min : r0.slider.max);
+          await page.click('[data-game-action="submit-slider"]');
+        }
+        await page.waitForSelector('.gm-insight-body');
+        const wrongInsight = await page.evaluate(() => document.querySelector('.gm-insight-body')?.textContent?.trim() || '');
+        rep.assert('T3-16', wrongInsight.length > 10, 'Expected Concept Insight explanation after wrong game answer');
+
+        // Next round -> correct answer
+        await page.click('[data-game-action="next-round"]');
+        await page.waitForTimeout(150);
+        const r1 = await page.evaluate(() => window.AddMathApp.games.generateRound('func-factory', 1, 'easy', 'bm', 1));
+        if (r1.inputType === 'choice') {
+          await page.click(`[data-game-action="choice"][data-choice-idx="${r1.answer}"]`);
+        } else if (r1.inputType === 'number') {
+          await page.fill('#game-num-inp', String(r1.answer));
+          await page.click('[data-game-action="submit-number"]');
+        } else {
+          await page.setRangeValue('#game-slider-inp', r1.answer);
+          await page.click('[data-game-action="submit-slider"]');
+        }
+        await page.waitForSelector('.gm-insight-body');
+
+        // Mobile stage overflow check
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.waitForTimeout(120);
+        const stageOverflowMob = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+        rep.assert('T3-16', !stageOverflowMob, 'Mobile 390x844 horizontal overflow in Active Game Stage');
+
+        const errs = page.getErrors();
+        rep.assert('T3-16', errs.pageErrors.length === 0, `Page errors in Games Arcade: ${errs.pageErrors.join(' | ')}`);
+        rep.assert('T3-16', errs.consoleErrors.length === 0, `Console errors in Games Arcade: ${errs.consoleErrors.join(' | ')}`);
+        rep.assert('T3-16', errs.localFailedRequests.length === 0, `Local 404/failed requests in Games Arcade: ${errs.localFailedRequests.join(' | ')}`);
+      });
     }
 
     if (runTier4) {
@@ -560,10 +805,13 @@ export async function runBrowserTiers({ strict = false, runTier3 = true, runTier
         }));
         rep.assertStrict('T4-01', r1Dom.prereq >= 1 && r1Dom.firstStep >= 1 && r1Dom.worked >= 1, `Missing R1 concept DOM sections (${JSON.stringify(r1Dom)})`);
 
-        // Poster lightbox (+15 XP)
+        // Poster lightbox active Quick-Check (+15 XP)
         await page.click('.clinic-card [data-open-poster="f4-c1"]');
         await page.waitForSelector('#poster-lightbox-root .poster-modal-box');
         await assertDomMathAndMediaClean(page, 'T4-01 poster', { expectMath: true });
+        const f4c1Ans = await page.evaluate(() => window.AddMathApp.onboarding.getPosterQuickCheck('f4-c1').ans);
+        await page.click(`#poster-lightbox-root [data-poster-qc-idx="${f4c1Ans}"]`);
+        await page.waitForFunction(() => document.getElementById('hdr-xp')?.textContent !== '0 XP');
         await page.click('#btn-close-poster-modal');
 
         // Visual Lab slider (+30 XP)
@@ -817,7 +1065,8 @@ export async function runBrowserTiers({ strict = false, runTier3 = true, runTier
         rep.assertStrict('T4-07', !/(^|[^0-9._])(0t\^|1t\^)/.test(kinOut), 'kinematics-journey-solver rendered unsimplified 0t^/1t^');
 
         await page.click('#side-main-nav [data-nav="tutor"]');
-        await page.click('[data-tutor-chip*="kinematik"]');
+        await page.fill('#tutor-inp', 'Bagaimana nak jawab soalan kinematik?');
+        await page.click('#btn-send-tutor');
         await page.waitForFunction(() => document.querySelectorAll('#tutor-stream .msg-bot').length >= 2);
         await assertDomMathAndMediaClean(page, 'T4-07 tutor kinematics', { expectMath: true });
 
