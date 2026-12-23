@@ -1154,6 +1154,8 @@ window.AddMathApp = window.AddMathApp || {};
           </div>
         </div>
 
+        ${App.videoUi ? App.videoUi.renderChapterPlaylistHtml(ch) : ''}
+
         ${renderTeacherClinicHtml(ch)}
 
         ${lab ? `
@@ -1210,6 +1212,7 @@ window.AddMathApp = window.AddMathApp || {};
               `).join('')}
               ${sec.workedExample ? renderWorkedExampleHtml(sec.workedExample, cKey) : ''}
               ${sec.tip ? `<div class="tip-box">💡 <strong>${L('Tip Pintar:', 'Smart Tip:')}</strong> ${U.renderMixed(U.t(sec.tip, App.lang))}</div>` : ''}
+              ${App.videoUi ? App.videoUi.renderSubtopicVideosHtml(ch.id, idx) : ''}
               <div class="concept-footer">
                 <span style="font-size:0.8rem;color:var(--text-muted);font-weight:600;">
                   ${isUnderstood ? L('Tahniah! Teruskan ke subtopik seterusnya atau cuba latihan.', 'Great job! Move to the next subtopic or try practice.') : L('Faham bahagian ini? Tandakan untuk simpan kemajuan!', 'Got this part? Check it off to save progress!')}

@@ -4,6 +4,7 @@ import { runTier2 } from './test_boundary_cases.mjs';
 import { runBrowserTiers } from './test_browser_e2e.mjs';
 import { runTier5 } from './test_tier5_adversarial.mjs';
 import { runGamesAndAudit } from './test_games_and_audit.mjs';
+import { runVideoLibraryTests } from './test_video_library.mjs';
 
 const { strict, tiers } = parseCliArgs();
 const wantTier = (n) => !tiers || tiers.includes(n);
@@ -27,6 +28,7 @@ if (wantTier(5)) {
 }
 if (!tiers) {
   results.push(await runGamesAndAudit({ strict }));
+  results.push(await runVideoLibraryTests({ strict }));
 }
 
 const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(2);
