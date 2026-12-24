@@ -990,7 +990,8 @@ window.AddMathApp = window.AddMathApp || {};
       : (l === 'bm' ? 'Matematik Tambahan' : 'Additional Mathematics');
 
     // 2. Optional Gemini API Key if configured
-    const apiKey = localStorage.getItem('addmath_gemini_key');
+    let apiKey = null;
+    try { apiKey = localStorage.getItem('addmath_gemini_key'); } catch (e) {}
     if (apiKey && navigator.onLine) {
       try {
         const sysPrompt = l === 'bm'

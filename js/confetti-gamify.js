@@ -11,6 +11,7 @@ window.AddMathApp = window.AddMathApp || {};
   const VALID_GRADES = new Set(['A+', 'A', 'A-', 'B+', 'B', 'C+', 'C', 'D', 'E']);
   const VALID_COMFORT = new Set(['beginner', 'developing', 'confident']);
   const VALID_GAME_MODES = ['easy', 'medium', 'hard'];
+  const VALID_GAME_TRAILS = new Set(['cobalt', 'emerald', 'solar', 'nova']);
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   const CHAP_ID_RE = /^f[45]-c(?:10|[1-9])$/;
 
@@ -46,7 +47,13 @@ window.AddMathApp = window.AddMathApp || {};
     },
     games: {
       unlockedAll: false,
-      progress: {}
+      progress: {},
+      muted: false,
+      bgmOn: false,
+      trail: 'cobalt',
+      dailyDone: {},
+      dailyStreak: 0,
+      bestScores: {}
     },
     studyLog: {
       lastDate: '',
@@ -204,9 +211,35 @@ window.AddMathApp = window.AddMathApp || {};
         if (Object.keys(cleanLevels).length) cleanProgress[gameId] = cleanLevels;
       });
     }
+    const cleanDailyDone = {};
+    if (isPlainObject(rawGames.dailyDone)) {
+      Object.keys(rawGames.dailyDone).forEach((dk) => {
+        if (FORBIDDEN_KEYS.has(dk) || !DATE_RE.test(dk)) return;
+        const entry = rawGames.dailyDone[dk];
+        if (!isPlainObject(entry)) return;
+        cleanDailyDone[dk] = {
+          score: nonNegInt(entry.score, 0),
+          stars: Math.min(3, nonNegInt(entry.stars, 0))
+        };
+      });
+    }
+    const cleanBestScores = {};
+    if (isPlainObject(rawGames.bestScores)) {
+      Object.keys(rawGames.bestScores).forEach((bk) => {
+        if (FORBIDDEN_KEYS.has(bk) || bk.length > 64) return;
+        cleanBestScores[bk] = nonNegInt(rawGames.bestScores[bk], 0);
+      });
+    }
+    const rawTrail = typeof rawGames.trail === 'string' ? rawGames.trail.trim().toLowerCase() : '';
     merged.games = {
       unlockedAll: Boolean(rawGames.unlockedAll),
-      progress: cleanProgress
+      progress: cleanProgress,
+      muted: Boolean(rawGames.muted),
+      bgmOn: Boolean(rawGames.bgmOn),
+      trail: VALID_GAME_TRAILS.has(rawTrail) ? rawTrail : 'cobalt',
+      dailyDone: cleanDailyDone,
+      dailyStreak: nonNegInt(rawGames.dailyStreak, 0),
+      bestScores: cleanBestScores
     };
 
     const rawLog = isPlainObject(raw.studyLog) ? raw.studyLog : {};
@@ -239,7 +272,7 @@ window.AddMathApp = window.AddMathApp || {};
   function exportBackupJson(st) {
     const payload = {
       app: 'AddMath Mudah',
-      version: '4.0',
+      version: '5.0',
       exportedAt: new Date().toISOString(),
       state: sanitizeState(st)
     };

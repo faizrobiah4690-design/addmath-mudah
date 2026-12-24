@@ -72,8 +72,8 @@ window.AddMathApp = window.AddMathApp || {};
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+      .replace(/\x22/g, '&quot;')
+      .replace(/\x27/g, '&#39;');
   }
 
   function ensureExtendedState() {
@@ -1794,7 +1794,8 @@ window.AddMathApp = window.AddMathApp || {};
       });
     }
 
-    const hasKey = Boolean(localStorage.getItem('addmath_gemini_key'));
+    let hasKey = false;
+    try { hasKey = Boolean(localStorage.getItem('addmath_gemini_key')); } catch (e) {}
     container.innerHTML = `
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
@@ -3018,11 +3019,14 @@ window.AddMathApp = window.AddMathApp || {};
     }
 
     if (hit('btn-config-key')) {
-      const cur = localStorage.getItem('addmath_gemini_key') || '';
+      let cur = '';
+      try { cur = localStorage.getItem('addmath_gemini_key') || ''; } catch (e) {}
       const next = window.prompt(L('Masukkan kunci Gemini API (pilihan ibu bapa/guru; biarkan kosong untuk Mod Luar Talian):', 'Enter Gemini API Key (optional parent/teacher key; leave blank for Offline Mode):'), cur);
       if (next !== null) {
-        if (next.trim()) localStorage.setItem('addmath_gemini_key', next.trim());
-        else localStorage.removeItem('addmath_gemini_key');
+        try {
+          if (next.trim()) localStorage.setItem('addmath_gemini_key', next.trim());
+          else localStorage.removeItem('addmath_gemini_key');
+        } catch (e) {}
         renderMain();
       }
       return;
