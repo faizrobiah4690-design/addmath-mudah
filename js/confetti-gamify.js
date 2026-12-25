@@ -12,6 +12,7 @@ window.AddMathApp = window.AddMathApp || {};
   const VALID_COMFORT = new Set(['beginner', 'developing', 'confident']);
   const VALID_GAME_MODES = ['easy', 'medium', 'hard'];
   const VALID_GAME_TRAILS = new Set(['cobalt', 'emerald', 'solar', 'nova']);
+  const VALID_SUB_TABS = new Set(['concept', 'bank', 'solver', 'practice']);
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   const CHAP_ID_RE = /^f[45]-c(?:10|[1-9])$/;
 
@@ -58,7 +59,10 @@ window.AddMathApp = window.AddMathApp || {};
     studyLog: {
       lastDate: '',
       sessions: 0,
-      studyQuizAnswered: 0
+      studyQuizAnswered: 0,
+      lastChapterId: 'f4-c1',
+      lastSubTab: 'concept',
+      guideDismissed: false
     }
   };
 
@@ -244,10 +248,15 @@ window.AddMathApp = window.AddMathApp || {};
 
     const rawLog = isPlainObject(raw.studyLog) ? raw.studyLog : {};
     const rawLastDate = typeof rawLog.lastDate === 'string' ? rawLog.lastDate.trim() : '';
+    const rawLastChap = typeof rawLog.lastChapterId === 'string' ? rawLog.lastChapterId.trim() : '';
+    const rawLastSubTab = typeof rawLog.lastSubTab === 'string' ? rawLog.lastSubTab.trim().toLowerCase() : '';
     merged.studyLog = {
       lastDate: DATE_RE.test(rawLastDate) ? rawLastDate : '',
       sessions: nonNegInt(rawLog.sessions, 0),
-      studyQuizAnswered: nonNegInt(rawLog.studyQuizAnswered, 0)
+      studyQuizAnswered: nonNegInt(rawLog.studyQuizAnswered, 0),
+      lastChapterId: CHAP_ID_RE.test(rawLastChap) ? rawLastChap : 'f4-c1',
+      lastSubTab: VALID_SUB_TABS.has(rawLastSubTab) ? rawLastSubTab : 'concept',
+      guideDismissed: Boolean(rawLog.guideDismissed)
     };
 
     return merged;
@@ -261,6 +270,44 @@ window.AddMathApp = window.AddMathApp || {};
     } catch (_) {
       return sanitizeState(null);
     }
+  }
+
+  function formatLocalDate(d) {
+    const dt = d instanceof Date ? d : new Date();
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const day = String(dt.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function dayDiffUtc(fromStr, toStr) {
+    if (!DATE_RE.test(fromStr) || !DATE_RE.test(toStr)) return NaN;
+    const [fy, fm, fd] = fromStr.split('-').map(Number);
+    const [ty, tm, td] = toStr.split('-').map(Number);
+    return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000);
+  }
+
+  function touchDailySession(st) {
+    if (!isPlainObject(st)) return false;
+    if (!isPlainObject(st.studyLog)) {
+      st.studyLog = Object.assign({}, defaultState.studyLog);
+    }
+    const today = formatLocalDate(new Date());
+    const last = typeof st.studyLog.lastDate === 'string' && DATE_RE.test(st.studyLog.lastDate.trim())
+      ? st.studyLog.lastDate.trim()
+      : '';
+    if (last === today) return false;
+
+    if (!last) {
+      st.streak = Math.max(1, nonNegInt(st.streak, 1));
+    } else if (dayDiffUtc(last, today) === 1) {
+      st.streak = Math.max(1, nonNegInt(st.streak, 1)) + 1;
+    } else {
+      st.streak = 1;
+    }
+    st.studyLog.sessions = nonNegInt(st.studyLog.sessions, 0) + 1;
+    st.studyLog.lastDate = today;
+    return true;
   }
 
   function saveState(st) {
@@ -390,6 +437,7 @@ window.AddMathApp = window.AddMathApp || {};
     exportBackupJson,
     importBackupJson,
     getRankInfo,
+    touchDailySession,
     fireConfetti
   };
 })(window.AddMathApp);

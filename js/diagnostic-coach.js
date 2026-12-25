@@ -993,6 +993,8 @@ window.AddMathApp = window.AddMathApp || {};
     let apiKey = null;
     try { apiKey = localStorage.getItem('addmath_gemini_key'); } catch (e) {}
     if (apiKey && navigator.onLine) {
+      let controller = null;
+      let timer = null;
       try {
         const sysPrompt = l === 'bm'
           ? 'Anda ialah Cikgu Pintar Matematik Tambahan KSSM SPM Malaysia. Fahami intent pelajar, terangkan konsep dengan mudah menggunakan LaTeX ($...$), dan jana bimbingan langkah demi langkah mengikut markah P, K, J.'
@@ -1000,20 +1002,34 @@ window.AddMathApp = window.AddMathApp || {};
         const promptText = l === 'bm'
           ? `[Topik: ${chTitle}] Soalan pelajar: ${msg}`
           : `[Topic: ${chTitle}] Student question: ${msg}`;
-        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        const fetchOpts = {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: sysPrompt }] },
             contents: [{ role: 'user', parts: [{ text: promptText }] }]
           })
-        });
+        };
+        if (typeof AbortController === 'function') {
+          controller = new AbortController();
+          fetchOpts.signal = controller.signal;
+          timer = setTimeout(() => {
+            try { controller.abort(); } catch (_) {}
+          }, 15000);
+        }
+        const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', fetchOpts);
         if (resp.ok) {
           const data = await resp.json();
           const aiText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
           if (aiText) return aiText;
         }
-      } catch (_) {}
+      } catch (_) {
+      } finally {
+        if (timer !== null) clearTimeout(timer);
+      }
     }
 
     // 3. Built-in KSSM Topic Knowledge & Intent Matcher

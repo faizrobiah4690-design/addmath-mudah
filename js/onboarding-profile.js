@@ -315,7 +315,7 @@ window.AddMathApp = window.AddMathApp || {};
   }
 
   const dskpInfo = {
-    version: 'v4.0 • Disember 2026',
+    version: 'v4.0 / v5.1 • Disember 2026',
     curriculum: {
       bm: 'Selaras dengan Dokumen Standard Kurikulum dan Pentaksiran (DSKP) KSSM Matematik Tambahan Tingkatan 4 & 5, Bahagian Pembangunan Kurikulum (BPK), KPM.',
       en: 'Aligned with the KSSM Additional Mathematics Form 4 & 5 Curriculum and Assessment Standards (DSKP), Curriculum Development Division (BPK), MOE Malaysia.'
@@ -359,6 +359,73 @@ window.AddMathApp = window.AddMathApp || {};
     return Math.ceil((targetUtc - todayUtc) / 86400000);
   }
 
+  function getParentRadarAdvice(radar, lang) {
+    const l = lang === 'en' ? 'en' : 'bm';
+    const r = radar || {};
+    const counts = {
+      P: Math.max(0, Math.floor(Number(r.P) || 0)),
+      K: Math.max(0, Math.floor(Number(r.K) || 0)),
+      J: Math.max(0, Math.floor(Number(r.J) || 0))
+    };
+    const maxVal = Math.max(counts.P, counts.K, counts.J);
+    let topCode = 'none';
+    if (maxVal > 0) {
+      if (counts.P === maxVal) topCode = 'P';
+      else if (counts.K === maxVal) topCode = 'K';
+      else topCode = 'J';
+    }
+
+    const advice = {
+      none: {
+        bm: {
+          headline: 'Tiada pola kesilapan ketara lagi',
+          action: 'Teruskan latihan ringan TP1–TP2 selama 10 minit sehari dan semak semula radar selepas beberapa soalan.'
+        },
+        en: {
+          headline: 'No major error pattern yet',
+          action: 'Keep up gentle 10-minute TP1–TP2 sessions daily and revisit this radar after a few more questions.'
+        }
+      },
+      P: {
+        bm: {
+          headline: 'Fokus utama: Konsep & pemilihan rumus [P]',
+          action: 'Buka Poster visual dan Nota Tanpa Lompat bagi bab terlemah, kemudian buat Semakan Pantas 1 soalan sebelum latihan kiraan.'
+        },
+        en: {
+          headline: 'Top focus: Concept & formula selection [P]',
+          action: 'Review the visual poster and Zero-Leap notes for the weakest chapter, then try the 1-question quick check before solving drills.'
+        }
+      },
+      K: {
+        bm: {
+          headline: 'Fokus utama: Kaedah & aliran langkah [K]',
+          action: 'Gunakan Mod Dibimbing serta contoh K1/N1 langkah demi langkah supaya anak lebih yakin menyusun jalan kerja dengan teratur.'
+        },
+        en: {
+          headline: 'Top focus: Method & working flow [K]',
+          action: 'Use Guided Mode and K1/N1 worked examples to build confidence in structuring each line of working clearly.'
+        }
+      },
+      J: {
+        bm: {
+          headline: 'Fokus utama: Ketelitian jawapan & tanda [J]',
+          action: 'Ajak anak menyemak semula tanda +/-, pembundaran dan unit pada baris akhir sebelum menghantar jawapan.'
+        },
+        en: {
+          headline: 'Top focus: Final value & sign accuracy [J]',
+          action: 'Encourage a calm 10-second check of +/- signs, rounding, and units on the final line before submitting.'
+        }
+      }
+    };
+
+    const chosen = advice[topCode][l];
+    return {
+      topCode,
+      headline: chosen.headline,
+      action: chosen.action
+    };
+  }
+
   function buildParentReportText(state, chapters, gamesStats, lang) {
     const l = lang === 'en' ? 'en' : 'bm';
     const st = state || {};
@@ -377,6 +444,7 @@ window.AddMathApp = window.AddMathApp || {};
     const posterChecks = Object.values(st.posterChecksDone || {}).filter(Boolean).length;
 
     const radar = st.radar || { P: 0, K: 0, J: 0, ok: 0 };
+    const radarAdvice = getParentRadarAdvice(radar, l);
     const gs = gamesStats || { clearedModeLevels: 0, totalModeLevels: 231, earnedStars: 0, totalStars: 693 };
 
     const weakest = chaps
@@ -417,6 +485,7 @@ window.AddMathApp = window.AddMathApp || {};
         `- [K] Kaedah / Langkah Kiraan: ${radar.K || 0}`,
         `- [J] Jawapan / Kecuaian Tanda: ${radar.J || 0}`,
         `- Jawapan Tepat: ${radar.ok || 0}`,
+        `Cadangan Tindakan: ${radarAdvice.action}`,
         ``,
         `3 BAB UTAMA UNTUK FOKUS SETERUSNYA`,
         weakest || '- Tiada data bab lagi',
@@ -445,6 +514,7 @@ window.AddMathApp = window.AddMathApp || {};
       `- [K] Method / Working Steps: ${radar.K || 0}`,
       `- [J] Final Answer / Sign Slips: ${radar.J || 0}`,
       `- Correct Answers: ${radar.ok || 0}`,
+      `Recommended Next Action: ${radarAdvice.action}`,
       ``,
       `TOP 3 CHAPTERS TO FOCUS ON NEXT`,
       weakest || '- No chapter data yet',
@@ -459,6 +529,7 @@ window.AddMathApp = window.AddMathApp || {};
     getPosterQuickCheck,
     dskpInfo,
     getCountdownDays,
+    getParentRadarAdvice,
     buildParentReportText
   };
 })(window.AddMathApp);

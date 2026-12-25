@@ -89,12 +89,63 @@ window.AddMathApp = window.AddMathApp || {};
     if (!state.posterChecksDone || typeof state.posterChecksDone !== 'object') state.posterChecksDone = {};
     if (!state.postersViewed || typeof state.postersViewed !== 'object') state.postersViewed = {};
     if (!state.games || typeof state.games !== 'object') state.games = { unlockedAll: false, progress: {} };
-    if (!state.studyLog || typeof state.studyLog !== 'object') state.studyLog = { lastDate: '', sessions: 0, studyQuizAnswered: 0 };
+    if (!state.studyLog || typeof state.studyLog !== 'object') {
+      state.studyLog = { lastDate: '', sessions: 0, studyQuizAnswered: 0, lastChapterId: 'f4-c1', lastSubTab: 'concept', guideDismissed: false };
+    }
+    if (typeof state.studyLog.lastChapterId !== 'string' || !state.studyLog.lastChapterId) state.studyLog.lastChapterId = 'f4-c1';
+    if (typeof state.studyLog.lastSubTab !== 'string' || !state.studyLog.lastSubTab) state.studyLog.lastSubTab = 'concept';
+    if (typeof state.studyLog.guideDismissed !== 'boolean') state.studyLog.guideDismissed = false;
     if (!state.mastery || typeof state.mastery !== 'object') state.mastery = {};
     if (!state.quests || typeof state.quests !== 'object') state.quests = { lab: false, solve3: false, kbat1: false };
   }
 
   ensureExtendedState();
+  if (typeof G.touchDailySession === 'function' && G.touchDailySession(state)) {
+    G.saveState(state);
+  }
+  if (Array.isArray(App.chapters) && App.chapters.some((c) => c.id === state.studyLog.lastChapterId)) {
+    activeChapterId = state.studyLog.lastChapterId;
+  }
+  if (['concept', 'bank', 'solver', 'practice'].includes(state.studyLog.lastSubTab)) {
+    activeSubTab = state.studyLog.lastSubTab;
+  }
+
+  let guideUiState = {
+    expanded: !state.profile.onboarded && !state.studyLog.guideDismissed,
+    tab: 'student',
+    openFaq: null
+  };
+
+  function persistLastLocation(chapId, subTab) {
+    ensureExtendedState();
+    let changed = false;
+    if (chapId && Array.isArray(App.chapters) && App.chapters.some((c) => c.id === chapId) && state.studyLog.lastChapterId !== chapId) {
+      state.studyLog.lastChapterId = chapId;
+      changed = true;
+    }
+    if (subTab && ['concept', 'bank', 'solver', 'practice'].includes(subTab) && state.studyLog.lastSubTab !== subTab) {
+      state.studyLog.lastSubTab = subTab;
+      changed = true;
+    }
+    if (changed) G.saveState(state);
+  }
+
+  function renderGuideHtml() {
+    if (App.guide && typeof App.guide.renderGuideSectionHtml === 'function') {
+      return App.guide.renderGuideSectionHtml(state, getActiveChapter(), App.lang, guideUiState);
+    }
+    return '';
+  }
+
+  function refreshGuideSection() {
+    const el = document.getElementById('guide-to-start-section');
+    const html = renderGuideHtml();
+    if (el && html) {
+      el.outerHTML = html;
+    } else {
+      renderMain();
+    }
+  }
 
   function safeScrollTop() {
     if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
@@ -156,6 +207,7 @@ window.AddMathApp = window.AddMathApp || {};
         activeChapterId = chapId;
         activeTier = 1;
         activeSubTab = 'concept';
+        persistLastLocation(activeChapterId, activeSubTab);
         currentQuestion = null;
         currentView = 'learn';
         renderMain();
@@ -435,6 +487,12 @@ window.AddMathApp = window.AddMathApp || {};
     document.getElementById('btn-lang-bm').classList.toggle('active', App.lang === 'bm');
     document.getElementById('btn-lang-en').classList.toggle('active', App.lang === 'en');
     document.getElementById('btn-theme').textContent = state.theme === 'dark' ? '☀️' : '🌙';
+    const topGuideBtn = document.getElementById('btn-top-guide');
+    if (topGuideBtn) {
+      topGuideBtn.textContent = L('📖 Panduan', '📖 Guide');
+      topGuideBtn.classList.toggle('active', currentView === 'home' && guideUiState.expanded);
+      topGuideBtn.setAttribute('aria-expanded', currentView === 'home' && guideUiState.expanded ? 'true' : 'false');
+    }
     const comfortBtn = document.getElementById('btn-comfort');
     if (comfortBtn) {
       comfortBtn.classList.toggle('active', Boolean(state.comfortMode));
@@ -453,7 +511,7 @@ window.AddMathApp = window.AddMathApp || {};
 
     const bnav = document.getElementById('bottom-nav');
     bnav.innerHTML = navMap.map((n) => `
-      <button type="button" class="bnav-btn ${currentView === n.id ? 'active' : ''}" data-nav="${n.id}">
+      <button type="button" class="bnav-btn ${currentView === n.id ? 'active' : ''}" data-nav="${n.id}"${currentView === n.id ? ' aria-current="page"' : ''}>
         <span class="bnav-ico">${n.ico}</span>
         <span>${L(n.bm, n.en)}</span>
       </button>
@@ -461,7 +519,7 @@ window.AddMathApp = window.AddMathApp || {};
 
     const snav = document.getElementById('side-main-nav');
     snav.innerHTML = navMap.map((n) => `
-      <button type="button" class="side-link ${currentView === n.id ? 'active' : ''}" data-nav="${n.id}">
+      <button type="button" class="side-link ${currentView === n.id ? 'active' : ''}" data-nav="${n.id}"${currentView === n.id ? ' aria-current="page"' : ''}>
         <span>${n.ico}</span><span>${L(n.bm, n.en)}</span>
       </button>
     `).join('') + `<div style="margin-top:10px;font-size:0.76rem;color:var(--text-muted);padding:0 8px;">Lv.${rank.level} • ${rank.title}</div>`;
@@ -681,6 +739,63 @@ window.AddMathApp = window.AddMathApp || {};
     `;
   }
 
+  function renderHomeChapGridHtml() {
+    const visibleChaps = (homeFormFilter === 'all'
+      ? App.chapters
+      : App.chapters.filter((c) => String(c.form) === homeFormFilter)).filter((c) => {
+      const kw = homeChapSearch.trim().toLowerCase();
+      if (!kw) return true;
+      return `${U.t(c.code, App.lang)} ${U.t(c.title, App.lang)} ${U.t(c.subtitle, App.lang)}`.toLowerCase().includes(kw);
+    });
+
+    if (!visibleChaps.length) {
+      return `<div class="card" style="grid-column:1 / -1;text-align:center;color:var(--text-muted);">${L('Tiada bab sepadan dengan carian anda.', 'No chapters match your search.')}</div>`;
+    }
+
+    return visibleChaps.map((c) => {
+      const m = state.mastery[c.id] || 0;
+      const bSt = getChapBankStats(c.id);
+      const cSt = getChapConceptStats(c);
+      const statusCls = m >= 70 ? 'chap-status-strong' : (m > 0 || cSt.done > 0 ? 'chap-status-mid' : 'chap-status-new');
+      const statusLbl = m >= 70
+        ? L('🌟 Mantap!', '🌟 Strong!')
+        : (m > 0 || cSt.done > 0 ? L('📖 Sedang Belajar', '📖 In Progress') : L('🌱 Baru Mula', '🌱 Fresh Start'));
+      return `
+        <div class="chap-card" tabindex="0" role="button" data-open-chap="${c.id}">
+          <div style="display:flex;gap:12px;align-items:flex-start;">
+            <div class="chap-icon" style="background:${c.color}">${c.icon}</div>
+            <div style="flex:1;min-width:0;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span style="font-size:0.73rem;font-weight:800;color:var(--primary);">${U.t(c.code, App.lang)} • ${U.t(c.spmWeight, App.lang)}</span>
+                <span class="chap-status-pill ${statusCls}">${statusLbl}</span>
+              </div>
+              <div style="font-weight:800;font-size:1rem;margin:2px 0;">${U.t(c.title, App.lang)}</div>
+              <div style="font-size:0.82rem;color:var(--text-muted);">${U.t(c.subtitle, App.lang)}</div>
+            </div>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
+              <span style="font-size:0.75rem;font-weight:700;" class="xp-num">${L('Penguasaan TP1–TP6', 'TP1–TP6 Mastery')}: ${m}% • ${L('Nota', 'Notes')}: ${cSt.done}/${cSt.total}</span>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                ${getClinic(c.id) && getClinic(c.id).poster ? `
+                  <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;min-height:28px;font-size:0.73rem;" data-open-poster="${c.id}">
+                    🖼️ ${L('Poster', 'Poster')}
+                  </button>
+                ` : ''}
+                <button type="button" class="btn btn-outline btn-sm" style="padding:3px 9px;min-height:28px;font-size:0.73rem;" data-open-bank-chap="${c.id}">
+                  📋 ${L(`Contoh SPM (${bSt.done}/${bSt.total})`, `SPM Bank (${bSt.done}/${bSt.total})`)}
+                </button>
+              </div>
+            </div>
+            <div class="xp-bar-wrap" style="background:var(--border);height:7px;">
+              <div class="xp-bar-fill" style="width:${m}%;background:${c.color};"></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
   function renderHomeView(container) {
     ensureExtendedState();
     const rank = G.getRankInfo(state.xp, App.lang);
@@ -690,14 +805,14 @@ window.AddMathApp = window.AddMathApp || {};
     const totalBank = getTotalBankStats();
     const bankPct = totalBank.total ? Math.round((totalBank.done / totalBank.total) * 100) : 0;
     const gStats = getGamesStatsSafe();
-    const visibleChaps = (homeFormFilter === 'all'
-      ? App.chapters
-      : App.chapters.filter((c) => String(c.form) === homeFormFilter)).filter((c) => {
-      const kw = homeChapSearch.trim().toLowerCase();
-      if (!kw) return true;
-      return `${U.t(c.code, App.lang)} ${U.t(c.title, App.lang)} ${U.t(c.subtitle, App.lang)}`.toLowerCase().includes(kw);
-    });
     const activeChapObj = getActiveChapter();
+    const hasProgress = (state.xp || 0) > 0 || (state.solvedCount || 0) > 0 || Object.keys(state.mastery || {}).length > 0 || Object.keys(state.conceptsDone || {}).length > 0 || Object.keys(state.masterBankDone || {}).length > 0;
+    const subTabLblMap = {
+      concept: L('Asas & Graf', 'Basics & Lab'),
+      bank: L('Bank SPM', 'SPM Bank'),
+      solver: L('Smart Solver', 'Smart Solver'),
+      practice: L('Latihan TP1–6', 'Practice TP1–6')
+    };
 
     container.innerHTML = `
       <div class="hero-banner">
@@ -711,13 +826,26 @@ window.AddMathApp = window.AddMathApp || {};
         <p>${L('Silibus penuh KSSM (T4 Bab 1–10 & T5 Bab 1–8) lengkap dengan 7 Permainan Interaktif (77 Level), Diagnostik Pintar, Nota Mula Dari Kosong & 180 Soalan SPM (K1/N1)!', 'Complete KSSM syllabus (F4 Ch 1–10 & F5 Ch 1–8) with 7 Interactive Games (77 Levels), Smart Diagnostic, Start-From-Zero Notes & 180 SPM Questions (K1/N1)!')}</p>
         <div class="xp-num" style="font-size:0.78rem;font-weight:700;">${L('Kemajuan Tahap Seterusnya', 'Next Rank Progress')} (${state.xp} XP)</div>
         <div class="xp-bar-wrap"><div class="xp-bar-fill" style="width:${rank.pct}%"></div></div>
+        ${hasProgress ? `
+          <div class="continue-strip">
+            <span class="continue-strip-info">
+              ▶️ ${L('Sambung Belajar:', 'Continue Learning:')} ${U.t(activeChapObj.code, App.lang)} (${U.t(activeChapObj.title, App.lang)}) • ${subTabLblMap[activeSubTab] || subTabLblMap.concept}
+            </span>
+            <div class="continue-strip-actions">
+              <button type="button" class="btn btn-primary btn-sm" data-open-chap="${activeChapObj.id}">${L('Sambung →', 'Resume →')}</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-hero-open-guide">📖 ${L('Panduan Mula', 'Start Guide')}</button>
+            </div>
+          </div>
+        ` : ''}
       </div>
 
       ${renderOnboardingOrPlanHtml()}
 
-      <div class="card" style="border-color:var(--secondary);border-left:5px solid var(--secondary);">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-          <div style="flex:1;min-width:220px;">
+      ${renderGuideHtml()}
+
+      <div class="quick-hub-grid">
+        <div class="card" style="border-color:var(--secondary);border-left:5px solid var(--secondary);">
+          <div style="min-width:0;">
             <div style="font-size:0.74rem;font-weight:800;color:var(--secondary);">🎮 ${L('BAHARU v4.0 • ARKED 7 PERMAINAN INTERAKTIF', 'NEW v4.0 • 7-GAME INTERACTIVE ARCADE')}</div>
             <h3 style="font-size:1.04rem;margin:2px 0 4px;">${L('7 Games Matematik × 11 Level × 3 Mod (Mudah / Sederhana / Sukar)', '7 Math Games × 11 Levels × 3 Modes (Easy / Medium / Hard)')}</h3>
             <div style="font-size:0.84rem;color:var(--text-muted);" class="xp-num">
@@ -725,6 +853,20 @@ window.AddMathApp = window.AddMathApp || {};
             </div>
           </div>
           <button type="button" class="btn btn-secondary" data-nav="games">🎮 ${L('Main 7 Games Sekarang →', 'Play 7 Games Now →')}</button>
+        </div>
+
+        <div class="card" style="border-color:var(--primary);border-left:5px solid var(--primary);">
+          <div style="min-width:0;">
+            <div style="font-size:0.75rem;font-weight:800;color:var(--primary);">📋 ${L('BANK SOALAN MASTER SPM • 18 BAB LENGKAP', 'MASTER SPM QUESTION BANK • ALL 18 CHAPTERS')}</div>
+            <h3 style="font-size:1.05rem;margin:2px 0 4px;">${L('180 Contoh Soalan SPM, Kesilapan Lazim & Skema Jawapan (K1/N1)', '180 SPM Exam Questions, Common Mistakes & Correct K1/N1 Methods')}</h3>
+            <div style="font-size:0.84rem;color:var(--text-muted);" class="xp-num">
+              ${L(`10 soalan bergaya SPM setiap bab merentasi 18 bab T4 & T5 • Dikuasai: ${totalBank.done} / ${totalBank.total} (${bankPct}%)`, `10 SPM-style questions per chapter across 18 F4 & F5 chapters • Mastered: ${totalBank.done} / ${totalBank.total} (${bankPct}%)`)}
+            </div>
+            <div class="xp-bar-wrap" style="background:var(--border);height:8px;margin-top:8px;">
+              <div class="xp-bar-fill" style="width:${bankPct}%;background:var(--success);"></div>
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary" data-open-bank-chap="${activeChapterId}">📋 ${L('Teroka Bank 180 Soalan SPM →', 'Explore 180 SPM Bank →')}</button>
         </div>
       </div>
 
@@ -756,22 +898,6 @@ window.AddMathApp = window.AddMathApp || {};
           <button type="button" class="btn btn-outline btn-sm" id="btn-home-comfort-toggle">
             ${state.comfortMode ? `✅ ${L('Mod Fokus & Teks Besar: AKTIF', 'Focus & Large Text: ON')}` : `🧘 ${L('Aktifkan Mod Fokus & Teks Besar (A+)', 'Turn On Focus & Large Text (A+)')}`}
           </button>
-        </div>
-      </div>
-
-      <div class="card" style="border-color:var(--primary);">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-          <div style="flex:1;min-width:220px;">
-            <div style="font-size:0.75rem;font-weight:800;color:var(--primary);">📋 ${L('BANK SOALAN MASTER SPM • 18 BAB LENGKAP', 'MASTER SPM QUESTION BANK • ALL 18 CHAPTERS')}</div>
-            <h3 style="font-size:1.05rem;margin:2px 0 4px;">${L('180 Contoh Soalan SPM, Kesilapan Lazim & Skema Jawapan (K1/N1)', '180 SPM Exam Questions, Common Mistakes & Correct K1/N1 Methods')}</h3>
-            <div style="font-size:0.84rem;color:var(--text-muted);" class="xp-num">
-              ${L(`10 soalan bergaya SPM setiap bab merentasi 18 bab T4 & T5 • Dikuasai: ${totalBank.done} / ${totalBank.total} (${bankPct}%)`, `10 SPM-style questions per chapter across 18 F4 & F5 chapters • Mastered: ${totalBank.done} / ${totalBank.total} (${bankPct}%)`)}
-            </div>
-            <div class="xp-bar-wrap" style="background:var(--border);height:8px;margin-top:8px;">
-              <div class="xp-bar-fill" style="width:${bankPct}%;background:var(--success);"></div>
-            </div>
-          </div>
-          <button type="button" class="btn btn-primary" data-open-bank-chap="${activeChapterId}">📋 ${L('Teroka Bank 180 Soalan SPM →', 'Explore 180 SPM Bank →')}</button>
         </div>
       </div>
 
@@ -850,53 +976,13 @@ window.AddMathApp = window.AddMathApp || {};
       </div>
 
       <div class="home-search-row">
+        <label for="home-chap-search" class="sr-only">${L('Cari bab atau topik', 'Search chapter or topic')}</label>
         <input id="home-chap-search" type="text" class="home-search-input" value="${escapeHtml(homeChapSearch)}" placeholder="${L('🔍 Cari bab atau topik (cth: fungsi, kuadratik, pembezaan, vektor)...', '🔍 Search chapter or topic (e.g. functions, quadratic, differentiation, vectors)...')}">
-        ${homeChapSearch ? `<button type="button" class="btn btn-outline btn-sm" id="btn-clear-home-search">✕ ${L('Padam', 'Clear')}</button>` : ''}
+        <span id="home-search-clear-wrap">${homeChapSearch ? `<button type="button" class="btn btn-outline btn-sm" id="btn-clear-home-search">✕ ${L('Padam', 'Clear')}</button>` : ''}</span>
       </div>
 
       <div class="grid-2" id="home-chap-grid">
-        ${visibleChaps.map((c) => {
-          const m = state.mastery[c.id] || 0;
-          const bSt = getChapBankStats(c.id);
-          const cSt = getChapConceptStats(c);
-          const statusCls = m >= 70 ? 'chap-status-strong' : (m > 0 || cSt.done > 0 ? 'chap-status-mid' : 'chap-status-new');
-          const statusLbl = m >= 70
-            ? L('🌟 Mantap!', '🌟 Strong!')
-            : (m > 0 || cSt.done > 0 ? L('📖 Sedang Belajar', '📖 In Progress') : L('🌱 Baru Mula', '🌱 Fresh Start'));
-          return `
-            <div class="chap-card" data-open-chap="${c.id}">
-              <div style="display:flex;gap:12px;align-items:flex-start;">
-                <div class="chap-icon" style="background:${c.color}">${c.icon}</div>
-                <div style="flex:1;">
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <span style="font-size:0.73rem;font-weight:800;color:var(--primary);">${U.t(c.code, App.lang)} • ${U.t(c.spmWeight, App.lang)}</span>
-                    <span class="chap-status-pill ${statusCls}">${statusLbl}</span>
-                  </div>
-                  <div style="font-weight:800;font-size:1rem;margin:2px 0;">${U.t(c.title, App.lang)}</div>
-                  <div style="font-size:0.82rem;color:var(--text-muted);">${U.t(c.subtitle, App.lang)}</div>
-                </div>
-              </div>
-              <div>
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
-                  <span style="font-size:0.75rem;font-weight:700;" class="xp-num">${L('Penguasaan TP1–TP6', 'TP1–TP6 Mastery')}: ${m}% • ${L('Nota', 'Notes')}: ${cSt.done}/${cSt.total}</span>
-                  <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                    ${getClinic(c.id) && getClinic(c.id).poster ? `
-                      <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;min-height:28px;font-size:0.73rem;" data-open-poster="${c.id}">
-                        🖼️ ${L('Poster', 'Poster')}
-                      </button>
-                    ` : ''}
-                    <button type="button" class="btn btn-outline btn-sm" style="padding:3px 9px;min-height:28px;font-size:0.73rem;" data-open-bank-chap="${c.id}">
-                      📋 ${L(`Contoh SPM (${bSt.done}/${bSt.total})`, `SPM Bank (${bSt.done}/${bSt.total})`)}
-                    </button>
-                  </div>
-                </div>
-                <div class="xp-bar-wrap" style="background:var(--border);height:7px;">
-                  <div class="xp-bar-fill" style="width:${m}%;background:${c.color};"></div>
-                </div>
-              </div>
-            </div>
-          `;
-        }).join('')}
+        ${renderHomeChapGridHtml()}
       </div>
     `;
   }
@@ -1440,7 +1526,34 @@ window.AddMathApp = window.AddMathApp || {};
       `;
     }
 
-    container.innerHTML = chapSelector + tabsHtml + bodyHtml;
+    let nextBarHtml = '';
+    if (activeSubTab === 'concept') {
+      nextBarHtml = `
+        <div class="learn-next-bar">
+          <div class="learn-next-text">🧭 ${L('Selesai baca asas & graf? Langkah 2: Lihat 10 Contoh Soalan SPM + Skema K1/N1.', 'Finished basics & visual lab? Step 2: Check 10 SPM Exam Questions + K1/N1 schemes.')}</div>
+          <button type="button" class="btn btn-secondary btn-sm" data-subtab="bank">2️⃣ ${L('Ke Contoh SPM →', 'Go to SPM Bank →')}</button>
+        </div>`;
+    } else if (activeSubTab === 'bank') {
+      nextBarHtml = `
+        <div class="learn-next-bar">
+          <div class="learn-next-text">🧭 ${L('Dah faham cara jawab? Langkah 3: Uji persamaan sendiri di Smart Solver.', 'Got the marking scheme? Step 3: Test your own equations in Smart Solver.')}</div>
+          <button type="button" class="btn btn-secondary btn-sm" data-subtab="solver">3️⃣ ${L('Ke Smart Solver →', 'Go to Smart Solver →')}</button>
+        </div>`;
+    } else if (activeSubTab === 'solver') {
+      nextBarHtml = `
+        <div class="learn-next-bar">
+          <div class="learn-next-text">🧭 ${L('Sedia cuba sendiri? Langkah 4: Latihan TP1–TP6 berpandu.', 'Ready to try solo? Step 4: Guided TP1–TP6 Practice.')}</div>
+          <button type="button" class="btn btn-secondary btn-sm" data-subtab="practice">4️⃣ ${L('Ke Latihan TP1–6 →', 'Go to Practice TP1–6 →')}</button>
+        </div>`;
+    } else {
+      nextBarHtml = `
+        <div class="learn-next-bar">
+          <div class="learn-next-text">🎮 ${L('Mantap! Kukuhkan refleks dengan 7 Games Interaktif (77 Level).', 'Awesome! Lock in your instincts with 7 Interactive Games (77 Levels).')}</div>
+          <button type="button" class="btn btn-secondary btn-sm" data-nav="games">🎮 ${L('Main 7 Games →', 'Play 7 Games →')}</button>
+        </div>`;
+    }
+
+    container.innerHTML = chapSelector + tabsHtml + bodyHtml + nextBarHtml;
     if (activeSubTab === 'concept') initActiveLab(ch.id);
   }
 
@@ -1503,7 +1616,7 @@ window.AddMathApp = window.AddMathApp || {};
       <div class="anim-in">
         <div class="formula-box" style="margin-bottom:12px;border-left-color:var(--success);">
           <div style="font-size:0.75rem;font-weight:800;color:var(--accent);margin-bottom:4px;">
-            ${badgePrefix} • <span style="color:var(--primary);">[${pairs.join(', ')}]</span>
+            ${badgePrefix} • <span style="color:var(--primary);">[${escapeHtml(pairs.join(', '))}]</span>
           </div>
           <div>${U.renderTex(res.problemTex, true)}</div>
         </div>
@@ -1615,7 +1728,16 @@ window.AddMathApp = window.AddMathApp || {};
           finishBlitzRound();
           return;
         }
-        if (currentView === 'blitz') renderMain();
+        if (currentView === 'blitz') {
+          const timerEl = document.getElementById('blitz-timer-val');
+          if (timerEl) {
+            timerEl.textContent = `⏱️ ${blitzState.timeLeft}s`;
+            if (blitzState.timeLeft <= 10) {
+              timerEl.style.color = 'var(--danger)';
+              timerEl.style.fontSize = '1.08rem';
+            }
+          }
+        }
       }, 1000);
     }
   }
@@ -1747,7 +1869,7 @@ window.AddMathApp = window.AddMathApp || {};
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-weight:800;margin-bottom:14px;">
           ${isStudy
             ? `<span style="color:var(--secondary);font-size:0.95rem;" class="xp-num">🧘 ${L(`Belajar Santai • Soalan ${blitzState.idx + 1}`, `Study Mode • Q${blitzState.idx + 1}`)}</span>`
-            : `<span style="color:var(--danger);font-size:1rem;" class="xp-num">⏱️ ${blitzState.timeLeft}s</span>`}
+            : `<span id="blitz-timer-val" style="color:var(--danger);font-size:${blitzState.timeLeft <= 10 ? '1.08rem' : '1rem'};" class="xp-num">⏱️ ${blitzState.timeLeft}s</span>`}
           <span style="color:var(--accent);" class="xp-num">⭐ ${L('Skor:', 'Score:')} ${blitzState.score} ${blitzState.streak >= 2 ? `• 🔥 x${blitzState.streak}` : ''}</span>
           <button type="button" class="btn btn-outline btn-sm" id="btn-end-blitz">⏹️ ${L('Tamat & Simpan', 'Finish & Save')}</button>
         </div>
@@ -1942,6 +2064,21 @@ window.AddMathApp = window.AddMathApp || {};
           <strong>🖼️ ${L('Semakan Poster Aktif:', 'Poster Quick-Checks:')}</strong> <span class="xp-num">${posterChecksDoneCount}/18</span> •
           <strong>🧭 ${L('Diagnostik:', 'Diagnostic:')}</strong> <span class="xp-num">${p.diagnosticDone && p.diagnosticScore !== null ? `${p.diagnosticScore}/6` : L('Belum diambil', 'Not taken yet')}</span>
         </div>
+
+        ${(() => {
+          if (App.onboarding && typeof App.onboarding.getParentRadarAdvice === 'function') {
+            const adv = App.onboarding.getParentRadarAdvice(r, App.lang);
+            if (adv && (adv.headline || adv.action)) {
+              return `
+                <div class="parent-advice-box">
+                  <div class="parent-advice-headline">💬 ${escapeHtml(adv.headline || '')}</div>
+                  <div class="parent-advice-action">${escapeHtml(adv.action || '')}</div>
+                </div>
+              `;
+            }
+          }
+          return '';
+        })()}
       </div>
 
       <div class="card">
@@ -2122,12 +2259,13 @@ window.AddMathApp = window.AddMathApp || {};
     }
     if (e.target.id === 'home-chap-search') {
       homeChapSearch = e.target.value;
-      const pos = e.target.selectionStart;
-      renderMain();
-      const inp = document.getElementById('home-chap-search');
-      if (inp) {
-        inp.focus();
-        if (typeof pos === 'number') inp.setSelectionRange(pos, pos);
+      const gridEl = document.getElementById('home-chap-grid');
+      if (gridEl) gridEl.innerHTML = renderHomeChapGridHtml();
+      const clearWrap = document.getElementById('home-search-clear-wrap');
+      if (clearWrap) {
+        clearWrap.innerHTML = homeChapSearch
+          ? `<button type="button" class="btn btn-outline btn-sm" id="btn-clear-home-search">✕ ${L('Padam', 'Clear')}</button>`
+          : '';
       }
       return;
     }
@@ -2152,6 +2290,7 @@ window.AddMathApp = window.AddMathApp || {};
       activeChapterId = e.target.value;
       activeTier = 1;
       currentQuestion = null;
+      persistLastLocation(activeChapterId, activeSubTab);
       renderMain();
       return;
     }
@@ -2230,6 +2369,7 @@ window.AddMathApp = window.AddMathApp || {};
       activeChapterId = jumpFromPoster.getAttribute('data-poster-jump-chap');
       activeTier = 1;
       activeSubTab = 'concept';
+      persistLastLocation(activeChapterId, activeSubTab);
       currentQuestion = null;
       currentView = 'learn';
       closePosterModal();
@@ -2425,7 +2565,108 @@ window.AddMathApp = window.AddMathApp || {};
 
     if (hit('btn-clear-home-search')) {
       homeChapSearch = '';
+      const inp = document.getElementById('home-chap-search');
+      if (inp) { inp.value = ''; inp.focus(); }
+      const gridEl = document.getElementById('home-chap-grid');
+      if (gridEl) gridEl.innerHTML = renderHomeChapGridHtml();
+      const clearWrap = document.getElementById('home-search-clear-wrap');
+      if (clearWrap) clearWrap.innerHTML = '';
+      if (!gridEl) renderMain();
+      return;
+    }
+
+    if (hit('btn-top-guide') || hit('btn-hero-open-guide')) {
+      if (currentView === 'games' && App.games && typeof App.games.unmount === 'function') App.games.unmount();
+      if (currentView === 'blitz') { clearBlitzTimers(); blitzState.active = false; }
+      currentView = 'home';
+      guideUiState.expanded = true;
+      state.studyLog.guideDismissed = false;
+      G.saveState(state);
       renderMain();
+      document.getElementById('guide-to-start-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
+    if (hit('btn-toggle-guide')) {
+      guideUiState.expanded = !guideUiState.expanded;
+      state.studyLog.guideDismissed = !guideUiState.expanded;
+      G.saveState(state);
+      refreshGuideSection();
+      renderHeader();
+      return;
+    }
+
+    const guideTabBtn = e.target.closest && e.target.closest('[data-guide-tab]');
+    if (guideTabBtn) {
+      const nextTab = guideTabBtn.getAttribute('data-guide-tab');
+      if (['student', 'parent', 'features'].includes(nextTab)) {
+        guideUiState.tab = nextTab;
+        refreshGuideSection();
+      }
+      return;
+    }
+
+    const guideFaqBtn = e.target.closest && e.target.closest('[data-guide-faq]');
+    if (guideFaqBtn) {
+      const idx = Number(guideFaqBtn.getAttribute('data-guide-faq'));
+      guideUiState.openFaq = guideUiState.openFaq === idx ? null : idx;
+      refreshGuideSection();
+      return;
+    }
+
+    if (hit('btn-guide-diag')) {
+      if (currentView !== 'home') currentView = 'home';
+      showProfileEditorOnHome = true;
+      diagActive = true;
+      diagIndex = 0;
+      diagAnswers = {};
+      diagResult = null;
+      renderMain();
+      document.querySelector('.onboarding-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
+    if (hit('btn-guide-parent-comfort')) {
+      state.comfortMode = !state.comfortMode;
+      G.saveState(state);
+      applyTheme();
+      renderMain();
+      return;
+    }
+
+    const guidePathBtn = e.target.closest && e.target.closest('[data-guide-path]');
+    if (guidePathBtn) {
+      const pId = guidePathBtn.getAttribute('data-guide-path');
+      if (pId === 'weak-basics') {
+        state.comfortMode = true;
+        activeChapterId = 'f4-c1';
+        activeSubTab = 'concept';
+        activeTier = 1;
+        currentQuestion = null;
+        currentView = 'learn';
+        persistLastLocation(activeChapterId, activeSubTab);
+        G.saveState(state);
+        renderMain();
+        safeScrollTop();
+      } else if (pId === 'exam-sprint') {
+        currentView = 'blitz';
+        renderMain();
+        safeScrollTop();
+      } else if (pId === 'homework-help') {
+        activeSubTab = 'solver';
+        currentView = 'learn';
+        persistLastLocation(activeChapterId, activeSubTab);
+        renderMain();
+        safeScrollTop();
+      } else if (pId === 'score-a-plus') {
+        activeSubTab = 'practice';
+        activeTier = 3;
+        currentQuestion = null;
+        currentView = 'learn';
+        persistLastLocation(activeChapterId, activeSubTab);
+        renderMain();
+        safeScrollTop();
+      }
       return;
     }
 
@@ -2435,6 +2676,7 @@ window.AddMathApp = window.AddMathApp || {};
       activeChapterId = openChapEasy.getAttribute('data-open-chap-easy');
       activeTier = 1;
       activeSubTab = 'practice';
+      persistLastLocation(activeChapterId, activeSubTab);
       currentQuestion = null;
       currentView = 'learn';
       renderMain();
@@ -2457,6 +2699,7 @@ window.AddMathApp = window.AddMathApp || {};
       } else {
         activeSubTab = target || 'concept';
       }
+      persistLastLocation(activeChapterId, activeSubTab);
       renderMain();
       safeScrollTop();
       return;
@@ -2601,6 +2844,7 @@ window.AddMathApp = window.AddMathApp || {};
       activeChapterId = openBankChap.getAttribute('data-open-bank-chap');
       activeSubTab = 'bank';
       activeTier = 1;
+      persistLastLocation(activeChapterId, activeSubTab);
       currentQuestion = null;
       currentView = 'learn';
       renderMain();
@@ -2613,6 +2857,7 @@ window.AddMathApp = window.AddMathApp || {};
       if (App.games && typeof App.games.unmount === 'function') App.games.unmount();
       activeChapterId = openChap.getAttribute('data-open-chap');
       activeTier = 1;
+      persistLastLocation(activeChapterId, activeSubTab);
       currentQuestion = null;
       currentView = 'learn';
       renderMain();
@@ -2624,6 +2869,7 @@ window.AddMathApp = window.AddMathApp || {};
     if (swChap) {
       activeChapterId = swChap.getAttribute('data-switch-chap');
       activeTier = 1;
+      persistLastLocation(activeChapterId, activeSubTab);
       currentQuestion = null;
       renderMain();
       return;
@@ -2632,6 +2878,7 @@ window.AddMathApp = window.AddMathApp || {};
     const subBtn = e.target.closest && e.target.closest('[data-subtab]');
     if (subBtn) {
       activeSubTab = subBtn.getAttribute('data-subtab');
+      persistLastLocation(activeChapterId, activeSubTab);
       renderMain();
       safeScrollTop();
       return;
@@ -3062,6 +3309,15 @@ window.AddMathApp = window.AddMathApp || {};
       if (handled) return;
     }
 
+    if (e.key === 'Enter' || e.key === ' ') {
+      const chapCard = e.target && e.target.closest && e.target.closest('.chap-card');
+      if (chapCard && e.target === chapCard) {
+        e.preventDefault();
+        chapCard.click();
+        return;
+      }
+    }
+
     if (e.key !== 'Enter') return;
     if (e.target.id === 'practice-ans-input') document.getElementById('btn-check-ans')?.click();
     else if (e.target.id === 'guided-step-inp') document.getElementById('btn-verify-step')?.click();
@@ -3088,8 +3344,15 @@ window.AddMathApp = window.AddMathApp || {};
   });
 
   App.rerender = renderMain;
+  App.onKatexReady = () => {
+    if (currentView === 'games' || (currentView === 'blitz' && blitzState.active)) return;
+    if (document.querySelector('#main-view .math-fallback')) renderMain();
+  };
 
   window.addEventListener('DOMContentLoaded', () => {
     renderMain();
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && window.location && window.location.protocol === 'https:') {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
   });
 })(window.AddMathApp);

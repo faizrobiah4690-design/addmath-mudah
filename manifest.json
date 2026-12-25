@@ -1,0 +1,19 @@
+{
+  "name": "AddMath Mudah — KSSM T4 & T5",
+  "short_name": "AddMath Mudah",
+  "description": "Aplikasi interaktif Matematik Tambahan KSSM T4 & T5 dengan panduan mula, 7 permainan, 18 poster visual dan 180 soalan SPM (BM / EN).",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f5f0",
+  "theme_color": "#1d4ed8",
+  "lang": "ms",
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

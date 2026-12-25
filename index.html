@@ -3,13 +3,30 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AddMath Mudah v4.0 — KSSM T4 & T5, 7 Games & Diagnostik (BM / EN)</title>
+  <title>AddMath Mudah — KSSM T4 & T5, Panduan Mula, 7 Games & Diagnostik (BM / EN)</title>
   <meta name="description" content="Kuasai semua 18 bab Matematik Tambahan KSSM T4 & T5 secara visual! Lengkap dengan 7 Permainan Interaktif (77 Level), Diagnostik Pintar, 18 Poster Klinik Cikgu, 180 Soalan SPM + Skema K1/N1, Makmal Graf & Penjajaran DSKP (BM / DLP EN).">
   <meta name="theme-color" content="#1d4ed8">
 
-  <!-- App Icon & Favicon -->
+  <!-- Instant saved theme & comfort boot before CSS to prevent flash -->
+  <script>
+    try {
+      var _raw = localStorage.getItem('addmath_mudah_state_v1');
+      if (_raw) {
+        var _st = JSON.parse(_raw);
+        if (_st && (_st.theme === 'dark' || _st.theme === 'light')) {
+          document.documentElement.setAttribute('data-theme', _st.theme);
+        }
+        if (_st && _st.comfortMode) {
+          document.documentElement.setAttribute('data-comfort', 'on');
+        }
+      }
+    } catch (e) {}
+  </script>
+
+  <!-- App Icon, Favicon & PWA Manifest -->
   <link rel="icon" type="image/png" href="assets/icon-192.png">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="manifest" href="manifest.json">
 
   <!-- Open Graph / WhatsApp / Telegram / Facebook Rich Link Preview -->
   <meta property="og:type" content="website">
@@ -29,27 +46,41 @@
   <meta name="twitter:title" content="AddMath Mudah — Kuasai Semua 18 Bab AddMath T4 & T5 Secara Visual!">
   <meta name="twitter:description" content="18 Poster Infografik & Klinik Cikgu, 180 Soalan SPM + Skema K1/N1, Makmal Graf Interaktif & Smart Coach. 100% Percuma (BM & English DLP)!">
   <meta name="twitter:image" content="https://addmath-mudah.pages.dev/assets/og-preview.jpg">
+
+  <!-- Preconnects -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="css/styles.css?v=4.2">
-  <link rel="stylesheet" href="css/games-arcade.css?v=5.0">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+
+  <!-- Core render-blocking stylesheet for crisp initial paint -->
+  <link rel="stylesheet" href="css/styles.css?v=5.1">
+
+  <!-- Non-render-blocking Fonts, KaTeX CSS & Games Arcade CSS with noscript fallbacks -->
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="css/games-arcade.css?v=5.1" media="print" onload="this.media='all'">
+  <noscript>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+    <link rel="stylesheet" href="css/games-arcade.css?v=5.1">
+  </noscript>
 </head>
 <body>
+  <a class="skip-link" href="#main-view">Langkau ke kandungan / Skip to content</a>
   <canvas id="confetti-canvas"></canvas>
 
   <!-- Sticky Mobile-Friendly Header -->
   <header class="top-bar">
-    <div class="brand" data-nav="home">
-      <div class="brand-logo">∑+</div>
-      <div>
-        <div class="brand-title">AddMath Mudah</div>
-        <div id="brand-sub" class="brand-sub">KSSM Tingkatan 4 & 5 • Pintar</div>
-      </div>
-    </div>
+    <button type="button" class="brand" data-nav="home" aria-label="AddMath Mudah Home">
+      <span class="brand-logo">∑+</span>
+      <span class="brand-text">
+        <span class="brand-title">AddMath Mudah</span>
+        <span id="brand-sub" class="brand-sub">KSSM Tingkatan 4 & 5 • Pintar</span>
+      </span>
+    </button>
 
     <div class="top-actions">
+      <button id="btn-top-guide" class="guide-top-btn" type="button" title="Panduan Mula / Getting Started Guide">📖 Panduan</button>
       <span id="hdr-streak" class="stat-pill" title="Streak">🔥 1</span>
       <span id="hdr-xp" class="stat-pill" title="XP">0 XP</span>
       <button id="btn-comfort" class="comfort-btn" type="button" title="Mod Fokus & Teks Besar / Focus & Large Text Mode" aria-pressed="false">A+</button>
@@ -68,7 +99,16 @@
       <div id="side-chap-list" class="nav-card"></div>
     </aside>
 
-    <main id="main-view"></main>
+    <main id="main-view">
+      <div class="boot-skeleton" aria-busy="true" aria-label="Memuatkan AddMath Mudah...">
+        <div class="boot-skel-hero"></div>
+        <div class="boot-skel-row">
+          <div class="boot-skel-box"></div>
+          <div class="boot-skel-box"></div>
+        </div>
+        <div class="boot-skel-bar"></div>
+      </div>
+    </main>
   </div>
 
   <footer id="app-footer" class="app-footer"></footer>
@@ -77,33 +117,34 @@
   <nav id="bottom-nav" class="bottom-nav" aria-label="Mobile Navigation"></nav>
 
   <!-- KaTeX (Async Non-Blocking Online Enhancement; Instant Offline Fallback Built-in) -->
-  <script async src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onload="window.AddMathApp && window.AddMathApp.rerender && window.AddMathApp.rerender()"></script>
+  <script async src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onload="window.AddMathApp && window.AddMathApp.onKatexReady && window.AddMathApp.onKatexReady()"></script>
 
-  <!-- Core Application Modules (file:// friendly, zero build required) -->
-  <script src="js/math-utils.js?v=4.0"></script>
-  <script src="js/chapters-f4a.js?v=4.0"></script>
-  <script src="js/chapters-f4b.js?v=4.0"></script>
-  <script src="js/chapters-f5a.js?v=4.0"></script>
-  <script src="js/chapters-f5b.js?v=4.0"></script>
-  <script src="js/master-bank-f4a.js?v=4.0"></script>
-  <script src="js/master-bank-f4b.js?v=4.0"></script>
-  <script src="js/master-bank-f5a.js?v=4.0"></script>
-  <script src="js/master-bank-f5b.js?v=4.0"></script>
-  <script src="js/syllabus-catalog.js?v=4.0"></script>
-  <script src="js/visual-labs.js?v=4.0"></script>
-  <script src="js/visual-labs-extra.js?v=4.0"></script>
-  <script src="js/teacher-clinic-f4a.js?v=4.0"></script>
-  <script src="js/teacher-clinic-f4b.js?v=4.0"></script>
-  <script src="js/teacher-clinic-f5a.js?v=4.0"></script>
-  <script src="js/teacher-clinic-f5b.js?v=4.0"></script>
-  <script src="js/diagnostic-coach.js?v=4.0"></script>
-  <script src="js/confetti-gamify.js?v=5.0"></script>
-  <script src="js/onboarding-profile.js?v=4.0"></script>
-  <script src="js/games-engine.js?v=5.0"></script>
-  <script src="js/games-pack-a.js?v=5.0"></script>
-  <script src="js/games-pack-b.js?v=5.0"></script>
-  <script src="js/video-library.js?v=4.2"></script>
-  <script src="js/video-ui.js?v=4.2"></script>
-  <script src="js/app.js?v=5.0"></script>
+  <!-- Core Application Modules (deferred for fast first paint, file:// friendly) -->
+  <script defer src="js/math-utils.js?v=4.0"></script>
+  <script defer src="js/chapters-f4a.js?v=4.0"></script>
+  <script defer src="js/chapters-f4b.js?v=4.0"></script>
+  <script defer src="js/chapters-f5a.js?v=4.0"></script>
+  <script defer src="js/chapters-f5b.js?v=4.0"></script>
+  <script defer src="js/master-bank-f4a.js?v=4.0"></script>
+  <script defer src="js/master-bank-f4b.js?v=4.0"></script>
+  <script defer src="js/master-bank-f5a.js?v=4.0"></script>
+  <script defer src="js/master-bank-f5b.js?v=4.0"></script>
+  <script defer src="js/syllabus-catalog.js?v=4.0"></script>
+  <script defer src="js/visual-labs.js?v=4.0"></script>
+  <script defer src="js/visual-labs-extra.js?v=4.0"></script>
+  <script defer src="js/teacher-clinic-f4a.js?v=4.0"></script>
+  <script defer src="js/teacher-clinic-f4b.js?v=4.0"></script>
+  <script defer src="js/teacher-clinic-f5a.js?v=4.0"></script>
+  <script defer src="js/teacher-clinic-f5b.js?v=4.0"></script>
+  <script defer src="js/diagnostic-coach.js?v=5.1"></script>
+  <script defer src="js/confetti-gamify.js?v=5.1"></script>
+  <script defer src="js/onboarding-profile.js?v=5.1"></script>
+  <script defer src="js/games-engine.js?v=5.0"></script>
+  <script defer src="js/games-pack-a.js?v=5.0"></script>
+  <script defer src="js/games-pack-b.js?v=5.0"></script>
+  <script defer src="js/video-library.js?v=4.2"></script>
+  <script defer src="js/video-ui.js?v=4.2"></script>
+  <script defer src="js/guide-studio.js?v=5.1"></script>
+  <script defer src="js/app.js?v=5.1"></script>
 </body>
 </html>
