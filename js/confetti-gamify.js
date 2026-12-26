@@ -14,7 +14,107 @@ window.AddMathApp = window.AddMathApp || {};
   const VALID_GAME_TRAILS = new Set(['cobalt', 'emerald', 'solar', 'nova']);
   const VALID_SUB_TABS = new Set(['concept', 'bank', 'solver', 'practice']);
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const WEEK_RE = /^\d{4}-W\d{2}$/;
   const CHAP_ID_RE = /^f[45]-c(?:10|[1-9])$/;
+  const ALG_ID_RE = /^alg-[1-6]$/;
+  const VALID_SPM_GRADES = new Set(['G', 'E', 'D', 'C', 'C+', 'B', 'B+', 'A-', 'A', 'A+']);
+  const VALID_ERR_CODES = new Set(['P', 'K', 'J']);
+
+  const B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+  function utf8ToBytes(str) {
+    const out = [];
+    const s = String(str);
+    for (let i = 0; i < s.length; i++) {
+      let c = s.charCodeAt(i);
+      if (c < 0x80) {
+        out.push(c);
+      } else if (c < 0x800) {
+        out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
+      } else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+        const c2 = s.charCodeAt(++i);
+        const cp = 0x10000 + (((c & 0x3ff) << 10) | (c2 & 0x3ff));
+        out.push(
+          0xf0 | (cp >> 18),
+          0x80 | ((cp >> 12) & 0x3f),
+          0x80 | ((cp >> 6) & 0x3f),
+          0x80 | (cp & 0x3f)
+        );
+      } else {
+        out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+      }
+    }
+    return out;
+  }
+
+  function bytesToUtf8(bytes) {
+    let out = '';
+    let i = 0;
+    while (i < bytes.length) {
+      const b1 = bytes[i++];
+      if (b1 < 0x80) {
+        out += String.fromCharCode(b1);
+      } else if ((b1 & 0xe0) === 0xc0 && i < bytes.length) {
+        const b2 = bytes[i++];
+        out += String.fromCharCode(((b1 & 0x1f) << 6) | (b2 & 0x3f));
+      } else if ((b1 & 0xf0) === 0xe0 && i + 1 < bytes.length) {
+        const b2 = bytes[i++];
+        const b3 = bytes[i++];
+        out += String.fromCharCode(((b1 & 0x0f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f));
+      } else if ((b1 & 0xf8) === 0xf0 && i + 2 < bytes.length) {
+        const b2 = bytes[i++];
+        const b3 = bytes[i++];
+        const b4 = bytes[i++];
+        let cp = ((b1 & 0x07) << 18) | ((b2 & 0x3f) << 12) | ((b3 & 0x3f) << 6) | (b4 & 0x3f);
+        cp -= 0x10000;
+        out += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff));
+      }
+    }
+    return out;
+  }
+
+  function encodeBase64Url(str) {
+    const bytes = utf8ToBytes(str);
+    let out = '';
+    for (let i = 0; i < bytes.length; i += 3) {
+      const b0 = bytes[i];
+      const b1 = i + 1 < bytes.length ? bytes[i + 1] : 0;
+      const b2 = i + 2 < bytes.length ? bytes[i + 2] : 0;
+      out += B64_CHARS[b0 >> 2];
+      out += B64_CHARS[((b0 & 3) << 4) | (b1 >> 4)];
+      if (i + 1 < bytes.length) out += B64_CHARS[((b1 & 15) << 2) | (b2 >> 6)];
+      if (i + 2 < bytes.length) out += B64_CHARS[b2 & 63];
+    }
+    return out;
+  }
+
+  function decodeBase64Url(b64) {
+    const clean = String(b64 || '').replace(/\s+/g, '');
+    if (!clean || /[^A-Za-z0-9\-_]/.test(clean) || (clean.length % 4) === 1) {
+      throw new Error('Invalid base64url characters');
+    }
+    const bytes = [];
+    for (let i = 0; i < clean.length; i += 4) {
+      const c0 = B64_CHARS.indexOf(clean[i]);
+      const c1 = B64_CHARS.indexOf(clean[i + 1]);
+      const c2 = i + 2 < clean.length ? B64_CHARS.indexOf(clean[i + 2]) : -1;
+      const c3 = i + 3 < clean.length ? B64_CHARS.indexOf(clean[i + 3]) : -1;
+      if (c0 < 0 || c1 < 0) throw new Error('Corrupt base64url block');
+      bytes.push((c0 << 2) | (c1 >> 4));
+      if (c2 >= 0) bytes.push(((c1 & 15) << 4) | (c2 >> 2));
+      if (c3 >= 0) bytes.push(((c2 & 3) << 6) | c3);
+    }
+    return bytesToUtf8(bytes);
+  }
+
+  function getIsoWeekKey(d) {
+    const dt = d instanceof Date ? new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) : new Date();
+    const dayNum = dt.getUTCDay() || 7;
+    dt.setUTCDate(dt.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+    const weekNo = Math.ceil((((dt - yearStart) / 86400000) + 1) / 7);
+    return `${dt.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+  }
 
   const defaultState = {
     lang: 'bm',
@@ -63,6 +163,20 @@ window.AddMathApp = window.AddMathApp || {};
       lastChapterId: 'f4-c1',
       lastSubTab: 'concept',
       guideDismissed: false
+    },
+    tuition: {
+      algebraDone: {},
+      algebraFastTracked: false,
+      algebraDiagScore: null,
+      classesDone: {},
+      mistakeQueue: [],
+      comebackCount: 0,
+      examHistory: [],
+      streakFreeze: {
+        available: 1,
+        weekKey: '',
+        lastSavedDate: ''
+      }
     }
   };
 
@@ -259,6 +373,109 @@ window.AddMathApp = window.AddMathApp || {};
       guideDismissed: Boolean(rawLog.guideDismissed)
     };
 
+    const rawTuition = isPlainObject(raw.tuition) ? raw.tuition : {};
+    const cleanAlgDone = {};
+    if (isPlainObject(rawTuition.algebraDone)) {
+      Object.keys(rawTuition.algebraDone).forEach((k) => {
+        if (FORBIDDEN_KEYS.has(k) || !ALG_ID_RE.test(k)) return;
+        const entry = rawTuition.algebraDone[k];
+        if (!isPlainObject(entry)) return;
+        const dStr = typeof entry.date === 'string' && DATE_RE.test(entry.date.trim()) ? entry.date.trim() : '';
+        cleanAlgDone[k] = {
+          bestScore: Math.min(5, nonNegInt(entry.bestScore, 0)),
+          passed: Boolean(entry.passed),
+          date: dStr
+        };
+      });
+    }
+
+    let cleanAlgDiag = null;
+    if (rawTuition.algebraDiagScore !== null && rawTuition.algebraDiagScore !== undefined && rawTuition.algebraDiagScore !== '') {
+      const n = Number(rawTuition.algebraDiagScore);
+      if (Number.isFinite(n) && n >= 0 && n <= 6) cleanAlgDiag = Math.floor(n);
+    }
+
+    const cleanClassesDone = {};
+    if (isPlainObject(rawTuition.classesDone)) {
+      Object.keys(rawTuition.classesDone).forEach((k) => {
+        if (FORBIDDEN_KEYS.has(k) || !CHAP_ID_RE.test(k)) return;
+        const entry = rawTuition.classesDone[k];
+        if (!isPlainObject(entry)) return;
+        const dStr = typeof entry.date === 'string' && DATE_RE.test(entry.date.trim()) ? entry.date.trim() : '';
+        cleanClassesDone[k] = {
+          passed: Boolean(entry.passed),
+          bestExit: Math.min(3, nonNegInt(entry.bestExit, 0)),
+          k1Done: Boolean(entry.k1Done),
+          gameDone: Boolean(entry.gameDone),
+          date: dStr
+        };
+      });
+    }
+
+    const cleanMistakeQueue = [];
+    if (Array.isArray(rawTuition.mistakeQueue)) {
+      rawTuition.mistakeQueue.slice(0, 40).forEach((item) => {
+        if (!isPlainObject(item)) return;
+        const id = typeof item.id === 'string' ? item.id.trim().slice(0, 80) : '';
+        const chapId = typeof item.chapId === 'string' && (CHAP_ID_RE.test(item.chapId) || ALG_ID_RE.test(item.chapId)) ? item.chapId : 'f4-c1';
+        if (!id) return;
+        const code = typeof item.code === 'string' && VALID_ERR_CODES.has(item.code) ? item.code : 'K';
+        const dueDate = typeof item.dueDate === 'string' && DATE_RE.test(item.dueDate.trim()) ? item.dueDate.trim() : '';
+        cleanMistakeQueue.push({
+          id,
+          chapId,
+          code,
+          prompt: typeof item.prompt === 'string' ? item.prompt.slice(0, 320) : '',
+          answer: typeof item.answer === 'string' ? item.answer.slice(0, 120) : String(item.answer == null ? '' : item.answer).slice(0, 120),
+          hint: typeof item.hint === 'string' ? item.hint.slice(0, 260) : '',
+          explain: typeof item.explain === 'string' ? item.explain.slice(0, 360) : '',
+          dueDate,
+          intervalDays: Math.min(30, Math.max(1, nonNegInt(item.intervalDays, 1))),
+          streak: Math.min(10, nonNegInt(item.streak, 0))
+        });
+      });
+    }
+
+    const cleanExamHistory = [];
+    if (Array.isArray(rawTuition.examHistory)) {
+      rawTuition.examHistory.slice(0, 30).forEach((item) => {
+        if (!isPlainObject(item)) return;
+        const gradeRaw = typeof item.grade === 'string' ? item.grade.trim().toUpperCase() : '';
+        const dStr = typeof item.date === 'string' && DATE_RE.test(item.date.trim()) ? item.date.trim() : '';
+        cleanExamHistory.push({
+          id: typeof item.id === 'string' ? item.id.slice(0, 60) : 'exam',
+          paper: item.paper === 'p2' ? 'p2' : 'p1',
+          titleBm: typeof item.titleBm === 'string' ? item.titleBm.slice(0, 100) : '',
+          titleEn: typeof item.titleEn === 'string' ? item.titleEn.slice(0, 100) : '',
+          score: Math.min(100, nonNegNum(item.score, 0)),
+          maxMarks: Math.min(100, Math.max(1, nonNegNum(item.maxMarks, 20))),
+          pct: Math.min(100, nonNegNum(item.pct, 0)),
+          grade: VALID_SPM_GRADES.has(gradeRaw) ? gradeRaw : 'G',
+          date: dStr
+        });
+      });
+    }
+
+    const rawFreeze = isPlainObject(rawTuition.streakFreeze) ? rawTuition.streakFreeze : {};
+    const freezeWeek = typeof rawFreeze.weekKey === 'string' && WEEK_RE.test(rawFreeze.weekKey.trim()) ? rawFreeze.weekKey.trim() : '';
+    const freezeLast = typeof rawFreeze.lastSavedDate === 'string' && DATE_RE.test(rawFreeze.lastSavedDate.trim()) ? rawFreeze.lastSavedDate.trim() : '';
+    const freezeAvail = rawFreeze.available === 0 ? 0 : 1;
+
+    merged.tuition = {
+      algebraDone: cleanAlgDone,
+      algebraFastTracked: Boolean(rawTuition.algebraFastTracked),
+      algebraDiagScore: cleanAlgDiag,
+      classesDone: cleanClassesDone,
+      mistakeQueue: cleanMistakeQueue,
+      comebackCount: nonNegInt(rawTuition.comebackCount, 0),
+      examHistory: cleanExamHistory,
+      streakFreeze: {
+        available: freezeAvail,
+        weekKey: freezeWeek,
+        lastSavedDate: freezeLast
+      }
+    };
+
     return merged;
   }
 
@@ -287,23 +504,46 @@ window.AddMathApp = window.AddMathApp || {};
     return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000);
   }
 
-  function touchDailySession(st) {
+  function touchDailySession(st, dateOverride) {
     if (!isPlainObject(st)) return false;
     if (!isPlainObject(st.studyLog)) {
       st.studyLog = Object.assign({}, defaultState.studyLog);
     }
-    const today = formatLocalDate(new Date());
+    if (!isPlainObject(st.tuition)) {
+      st.tuition = JSON.parse(JSON.stringify(defaultState.tuition));
+    }
+    if (!isPlainObject(st.tuition.streakFreeze)) {
+      st.tuition.streakFreeze = { available: 1, weekKey: '', lastSavedDate: '' };
+    }
+    const freezeArmed = Boolean(st.tuition.streakFreeze.weekKey);
+    const now = dateOverride instanceof Date ? dateOverride : new Date();
+    const today = formatLocalDate(now);
+    const curWeek = getIsoWeekKey(now);
+    let freezeChanged = false;
+    if (st.tuition.streakFreeze.weekKey !== curWeek) {
+      st.tuition.streakFreeze.available = 1;
+      st.tuition.streakFreeze.weekKey = curWeek;
+      freezeChanged = true;
+    }
+
     const last = typeof st.studyLog.lastDate === 'string' && DATE_RE.test(st.studyLog.lastDate.trim())
       ? st.studyLog.lastDate.trim()
       : '';
-    if (last === today) return false;
+    if (last === today) return freezeChanged;
 
     if (!last) {
       st.streak = Math.max(1, nonNegInt(st.streak, 1));
-    } else if (dayDiffUtc(last, today) === 1) {
-      st.streak = Math.max(1, nonNegInt(st.streak, 1)) + 1;
     } else {
-      st.streak = 1;
+      const diff = dayDiffUtc(last, today);
+      if (diff === 1) {
+        st.streak = Math.max(1, nonNegInt(st.streak, 1)) + 1;
+      } else if (diff === 2 && freezeArmed && st.tuition.streakFreeze.available > 0) {
+        st.tuition.streakFreeze.available = Math.max(0, st.tuition.streakFreeze.available - 1);
+        st.tuition.streakFreeze.lastSavedDate = today;
+        st.streak = Math.max(1, nonNegInt(st.streak, 1)) + 1;
+      } else {
+        st.streak = 1;
+      }
     }
     st.studyLog.sessions = nonNegInt(st.studyLog.sessions, 0) + 1;
     st.studyLog.lastDate = today;
@@ -319,17 +559,112 @@ window.AddMathApp = window.AddMathApp || {};
   function exportBackupJson(st) {
     const payload = {
       app: 'AddMath Mudah',
-      version: '5.0',
+      version: '6.0',
       exportedAt: new Date().toISOString(),
       state: sanitizeState(st)
     };
     return JSON.stringify(payload, null, 2);
   }
 
+  function exportProgressCode(st) {
+    const clean = sanitizeState(st);
+    const mbKeys = Object.keys(clean.masterBankDone || {}).filter((k) => clean.masterBankDone[k]).slice(0, 180);
+    const payload = {
+      v: 6,
+      p: {
+        n: clean.profile.name,
+        f: clean.profile.form,
+        g: clean.profile.targetGrade,
+        d: clean.profile.examDate
+      },
+      x: clean.xp,
+      s: clean.streak,
+      m: clean.mastery,
+      mb: mbKeys,
+      ad: clean.tuition.algebraDone,
+      af: clean.tuition.algebraFastTracked ? 1 : 0,
+      cd: clean.tuition.classesDone,
+      eh: clean.tuition.examHistory.slice(0, 15)
+    };
+    return 'AM6-' + encodeBase64Url(JSON.stringify(payload));
+  }
+
+  function importProgressCode(codeStr, currentState) {
+    const lang = (currentState && currentState.lang === 'en') ? 'en' : 'bm';
+    if (typeof codeStr !== 'string') {
+      return { ok: false, state: null, error: lang === 'bm' ? 'Kod kemajuan tidak sah.' : 'Invalid progress code.' };
+    }
+    const trimmed = codeStr.trim();
+    if (!trimmed.startsWith('AM6-')) {
+      return {
+        ok: false,
+        state: null,
+        error: lang === 'bm' ? 'Kod mesti bermula dengan "AM6-".' : 'Progress code must start with "AM6-".'
+      };
+    }
+    let decoded;
+    try {
+      const jsonStr = decodeBase64Url(trimmed.slice(4));
+      decoded = JSON.parse(jsonStr);
+    } catch (_) {
+      return {
+        ok: false,
+        state: null,
+        error: lang === 'bm' ? 'Kod kemajuan rosak atau tidak lengkap.' : 'Progress code is corrupted or incomplete.'
+      };
+    }
+    if (!isPlainObject(decoded) || decoded.v !== 6) {
+      return {
+        ok: false,
+        state: null,
+        error: lang === 'bm' ? 'Versi kod kemajuan tidak disokong.' : 'Unsupported progress code version.'
+      };
+    }
+    const base = sanitizeState(currentState || null);
+    if (isPlainObject(decoded.p)) {
+      if (typeof decoded.p.n === 'string') base.profile.name = decoded.p.n.trim().slice(0, 60);
+      if (Number(decoded.p.f) === 5 || Number(decoded.p.f) === 4) base.profile.form = Number(decoded.p.f);
+      if (typeof decoded.p.g === 'string' && VALID_GRADES.has(decoded.p.g.toUpperCase())) base.profile.targetGrade = decoded.p.g.toUpperCase();
+      if (typeof decoded.p.d === 'string' && DATE_RE.test(decoded.p.d)) base.profile.examDate = decoded.p.d;
+    }
+    base.xp = Math.max(base.xp, nonNegInt(decoded.x, 0));
+    base.streak = Math.max(base.streak, nonNegInt(decoded.s, 1));
+    if (isPlainObject(decoded.m)) {
+      Object.keys(decoded.m).forEach((k) => {
+        if (FORBIDDEN_KEYS.has(k) || !CHAP_ID_RE.test(k)) return;
+        base.mastery[k] = Math.max(base.mastery[k] || 0, Math.min(100, nonNegNum(decoded.m[k], 0)));
+      });
+    }
+    if (Array.isArray(decoded.mb)) {
+      decoded.mb.slice(0, 180).forEach((k) => {
+        if (typeof k === 'string' && !FORBIDDEN_KEYS.has(k) && /^f[45]-c(?:10|[1-9]):\d+\.\d+$/.test(k)) {
+          base.masterBankDone[k] = true;
+        }
+      });
+    }
+    if (isPlainObject(decoded.ad)) {
+      Object.keys(decoded.ad).forEach((k) => {
+        if (FORBIDDEN_KEYS.has(k) || !ALG_ID_RE.test(k)) return;
+        if (isPlainObject(decoded.ad[k])) base.tuition.algebraDone[k] = decoded.ad[k];
+      });
+    }
+    if (decoded.af) base.tuition.algebraFastTracked = true;
+    if (isPlainObject(decoded.cd)) {
+      Object.keys(decoded.cd).forEach((k) => {
+        if (FORBIDDEN_KEYS.has(k) || !CHAP_ID_RE.test(k)) return;
+        if (isPlainObject(decoded.cd[k])) base.tuition.classesDone[k] = decoded.cd[k];
+      });
+    }
+    if (Array.isArray(decoded.eh)) {
+      base.tuition.examHistory = decoded.eh.slice(0, 30);
+    }
+    return { ok: true, state: sanitizeState(base), error: null };
+  }
+
   const KNOWN_STATE_KEYS = [
     'lang', 'theme', 'xp', 'streak', 'solvedCount', 'mastery',
     'masterBankDone', 'conceptsDone', 'radar', 'chapterErrors',
-    'posterChecksDone', 'profile', 'games', 'studyLog'
+    'posterChecksDone', 'profile', 'games', 'studyLog', 'tuition'
   ];
 
   function importBackupJson(jsonStr) {
@@ -436,7 +771,11 @@ window.AddMathApp = window.AddMathApp || {};
     saveState,
     exportBackupJson,
     importBackupJson,
+    exportProgressCode,
+    importProgressCode,
     getRankInfo,
+    getIsoWeekKey,
+    formatLocalDate,
     touchDailySession,
     fireConfetti
   };

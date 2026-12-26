@@ -330,6 +330,34 @@
         }
       },
       {
+        term: { bm: 'Kempen G → A+', en: 'G → A+ Campaign' },
+        desc: {
+          bm: 'Laluan tuisyen 3 fasa berpandu dengan Meter Gred SPM langsung, Cikgu mentor dan Beku Streak mingguan.',
+          en: 'Guided 3-phase tuition path with live SPM Grade Forecast, Cikgu mentor, and weekly Streak Freeze.'
+        }
+      },
+      {
+        term: { bm: 'Penyelamat Algebra', en: 'Algebra Rescue' },
+        desc: {
+          bm: '6 misi 5 minit untuk menutup lubang asas T1–T3 (tanda, pecahan, pemfaktoran, indeks, y = mx + c).',
+          en: '6 five-minute missions patching Form 1–3 algebra traps (signs, fractions, factorising, indices, y = mx + c).'
+        }
+      },
+      {
+        term: { bm: 'Kelas 4 Langkah', en: '4-Beat Tuition Class' },
+        desc: {
+          bm: 'Hook Visual → Bina Kerja K1/N1 → Misi Game → Tiket Keluar yang menghantar soalan salah ke Klinik Baiki.',
+          en: 'Visual Hook → K1/N1 Builder → Chapter Game Mission → Solo Exit Ticket feeding the Mistake Repair Clinic.'
+        }
+      },
+      {
+        term: { bm: 'Arena Ujian SPM', en: 'SPM Exam Arena' },
+        desc: {
+          bm: '4 Bos Mini dan peperiksaan penuh Kertas 1 (80m) & Kertas 2 (100m) dengan rubrik kendiri K1/N1.',
+          en: '4 Mini Bosses plus Full Timed Paper 1 (80m) & Paper 2 (100m) with K1/N1 self-marking rubrics.'
+        }
+      },
+      {
         term: { bm: 'Sandaran .json', en: '.json Backup' },
         desc: {
           bm: 'Eksport dan import fail kemajuan tempatan untuk memindahkan rekod ke telefon atau komputer lain.',

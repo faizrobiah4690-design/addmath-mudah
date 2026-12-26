@@ -6,6 +6,7 @@ import { runTier5 } from './test_tier5_adversarial.mjs';
 import { runGamesAndAudit } from './test_games_and_audit.mjs';
 import { runVideoLibraryTests } from './test_video_library.mjs';
 import { runGuideAndPerfTests } from './test_guide_and_perf.mjs';
+import { runTuitionV6Tests } from './test_tuition_v6.mjs';
 
 const { strict, tiers } = parseCliArgs();
 const wantTier = (n) => !tiers || tiers.includes(n);
@@ -31,6 +32,7 @@ if (!tiers) {
   results.push(await runGamesAndAudit({ strict }));
   results.push(await runVideoLibraryTests({ strict }));
   results.push(await runGuideAndPerfTests({ strict }));
+  results.push(await runTuitionV6Tests({ strict }));
 }
 
 const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(2);

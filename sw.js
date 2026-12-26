@@ -1,9 +1,10 @@
-const CACHE_NAME = 'addmath-mudah-v5.1';
+const CACHE_NAME = 'addmath-mudah-v6.0';
 const CORE_ASSETS = [
   './',
   './index.html',
   './css/styles.css?v=5.1',
   './css/games-arcade.css?v=5.1',
+  './css/tuition-studio.css?v=6.0',
   './manifest.json',
   './assets/icon-192.png'
 ];

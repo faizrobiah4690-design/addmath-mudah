@@ -62,6 +62,10 @@ window.AddMathApp = window.AddMathApp || {};
   let showProfileEditorOnHome = false;
   let backupStatusMsg = null; // { ok, text }
   let reportCopyMsg = '';
+  let activeTuitionMode = null; // null | 'class' | 'algebra' | 'repair' | 'exam'
+  let campaignUiState = { phase: null };
+  let progCodeStatus = null; // { ok, text }
+  let progCodeValue = '';
 
   function L(bm, en) {
     return App.lang === 'bm' ? bm : en;
@@ -204,6 +208,7 @@ window.AddMathApp = window.AddMathApp || {};
       renderHeader,
       openChapter: (chapId) => {
         if (App.games && typeof App.games.unmount === 'function') App.games.unmount();
+        activeTuitionMode = null;
         activeChapterId = chapId;
         activeTier = 1;
         activeSubTab = 'concept';
@@ -211,6 +216,31 @@ window.AddMathApp = window.AddMathApp || {};
         currentQuestion = null;
         currentView = 'learn';
         renderMain();
+        safeScrollTop();
+      },
+      returnToTuitionClass: (chapId) => {
+        if (App.games && typeof App.games.unmount === 'function') App.games.unmount();
+        if (App.tuitionClass) App.tuitionClass.openClass(chapId, App.lang, 4);
+        activeTuitionMode = 'class';
+        currentView = 'home';
+        renderMain();
+        safeScrollTop();
+      }
+    };
+  }
+
+  function getTuitionHelpers() {
+    return {
+      awardXP,
+      saveState: () => G.saveState(state),
+      render: () => renderMain(),
+      launchGameMission: (gameId, levelNum, mode, chapId) => {
+        activeTuitionMode = null;
+        currentView = 'games';
+        renderMain();
+        if (App.games && typeof App.games.launchMission === 'function') {
+          App.games.launchMission(gameId, levelNum, mode, state, getGameHelpers(), { chapId });
+        }
         safeScrollTop();
       }
     };
@@ -504,7 +534,7 @@ window.AddMathApp = window.AddMathApp || {};
       { id: 'home', bm: 'Utama', en: 'Home', ico: '🏠' },
       { id: 'learn', bm: 'Belajar', en: 'Learn', ico: '📘' },
       { id: 'games', bm: '7 Games', en: '7 Games', ico: '🎮' },
-      { id: 'blitz', bm: 'Kuiz', en: 'Quiz', ico: '⚡' },
+      { id: 'blitz', bm: 'Kuiz & Ujian', en: 'Quiz & Exam', ico: '⚡' },
       { id: 'tutor', bm: 'Cikgu AI', en: 'AI Coach', ico: '🧠' },
       { id: 'profile', bm: 'Rekod', en: 'Stats', ico: '🏆' }
     ];
@@ -814,7 +844,26 @@ window.AddMathApp = window.AddMathApp || {};
       practice: L('Latihan TP1–6', 'Practice TP1–6')
     };
 
+    if (activeTuitionMode === 'class' && App.tuitionClass) {
+      App.tuitionClass.renderClassView(container, state, App.lang);
+      return;
+    }
+    if (activeTuitionMode === 'algebra' && App.algebraRescue) {
+      App.algebraRescue.renderView(container, state, App.lang);
+      return;
+    }
+    if (activeTuitionMode === 'repair' && App.tuitionClass) {
+      App.tuitionClass.renderRepairView(container, state, App.lang);
+      return;
+    }
+
+    const campaignHubHtml = App.tuition && typeof App.tuition.renderCampaignHubHtml === 'function'
+      ? App.tuition.renderCampaignHubHtml(state, App.chapters, App.lang, campaignUiState)
+      : '';
+
     container.innerHTML = `
+      ${campaignHubHtml}
+
       <div class="hero-banner">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
           <span style="background:rgba(255,255,255,0.2);padding:4px 12px;border-radius:999px;font-size:0.76rem;font-weight:800;">
@@ -1179,6 +1228,7 @@ window.AddMathApp = window.AddMathApp || {};
             </optgroup>
           </select>
           <button type="button" class="btn btn-outline btn-sm" data-switch-chap="${nextCh.id}" title="${escapeHtml(U.t(nextCh.title, App.lang))}">▶</button>
+          <button type="button" class="btn btn-primary btn-sm" style="margin-left:auto;" data-start-tuition-class="${ch.id}">🎯 ${L('Kelas Tuisyen Bab Ini', 'Start Tuition Class')}</button>
         </div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px;align-items:center;">
           <span style="font-size:0.74rem;font-weight:800;color:var(--primary);margin-right:2px;">${L(`T${ch.form}:`, `F${ch.form}:`)}</span>
@@ -1819,7 +1869,15 @@ window.AddMathApp = window.AddMathApp || {};
       return;
     }
 
+    if (activeTuitionMode === 'exam' && App.examSim) {
+      App.examSim.renderSessionView(container, state, App.lang);
+      return;
+    }
+
     if (!blitzState.active) {
+      const examArenaHtml = App.examSim && typeof App.examSim.renderArenaCardHtml === 'function'
+        ? App.examSim.renderArenaCardHtml(state, App.lang)
+        : '';
       container.innerHTML = `
         <div class="card" style="text-align:center;padding:24px 18px;">
           <div style="font-size:2.4rem;">⚡</div>
@@ -1853,6 +1911,7 @@ window.AddMathApp = window.AddMathApp || {};
             </div>
           </div>
         </div>
+        ${examArenaHtml}
       `;
       return;
     }
@@ -2166,6 +2225,15 @@ window.AddMathApp = window.AddMathApp || {};
           <button type="button" class="btn btn-outline btn-sm" id="btn-import-json">⬆️ ${L('Pulihkan Sandaran (.json)', 'Import Backup (.json)')}</button>
           <input id="input-import-json" type="file" accept="application/json,.json" style="display:none;">
         </div>
+        <div class="tc-share-code-box">
+          <div style="font-size:0.84rem;font-weight:800;">🔑 ${L('Kod Kongsi Kemajuan (AM6-...) — Pindah Peranti 1 Ketik', 'Shareable Progress Code (AM6-...) — 1-Tap Transfer')}</div>
+          <div class="tc-share-code-row">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-copy-prog-code">📋 ${L('Salin Kod AM6', 'Copy AM6 Code')}</button>
+            <input id="inp-restore-prog-code" type="text" class="math-input" style="flex:1;min-width:180px;padding:7px 10px;font-size:0.82rem;" value="${escapeHtml(progCodeValue)}" placeholder="AM6-...">
+            <button type="button" class="btn btn-outline btn-sm" id="btn-restore-prog-code">↩️ ${L('Pulihkan Kod', 'Restore Code')}</button>
+          </div>
+          ${progCodeStatus ? `<div class="${progCodeStatus.ok ? 'tip-box' : 'trap-box'}" style="margin-top:8px;">${escapeHtml(progCodeStatus.text)}</div>` : ''}
+        </div>
         ${backupStatusMsg ? `
           <div class="${backupStatusMsg.ok ? 'tip-box' : 'trap-box'}" style="margin-top:10px;${backupStatusMsg.ok ? 'background:var(--accent-soft);border-color:var(--success);' : ''}">
             ${backupStatusMsg.ok ? '✅ ' : '⚠️ '}${escapeHtml(backupStatusMsg.text)}
@@ -2241,7 +2309,14 @@ window.AddMathApp = window.AddMathApp || {};
       App.games.handleInput(e, state, getGameHelpers());
       return;
     }
+    if (App.tuitionClass && activeTuitionMode === 'class' && App.tuitionClass.handleInput(e)) return;
+    if (App.tuitionClass && activeTuitionMode === 'repair' && App.tuitionClass.handleInput(e)) return;
+    if (App.examSim && activeTuitionMode === 'exam' && App.examSim.handleInput(e)) return;
 
+    if (e.target.id === 'inp-restore-prog-code') {
+      progCodeValue = e.target.value;
+      return;
+    }
     if (e.target.id === 'practice-ans-input') {
       draftAnswer = e.target.value;
     }
@@ -2285,6 +2360,7 @@ window.AddMathApp = window.AddMathApp || {};
       App.games.handleInput(e, state, getGameHelpers());
       return;
     }
+    if (App.examSim && activeTuitionMode === 'exam' && App.examSim.handleInput(e)) return;
 
     if (e.target.id === 'learn-chap-select') {
       activeChapterId = e.target.value;
@@ -2323,12 +2399,98 @@ window.AddMathApp = window.AddMathApp || {};
   document.addEventListener('click', async (e) => {
     const hit = (id) => Boolean(e.target.closest && e.target.closest('#' + id));
 
+    // Tuition Campaign return from Games Mission
+    const returnClsBtn = e.target.closest && e.target.closest('[data-tuition-return-class]');
+    if (returnClsBtn) {
+      const rcid = returnClsBtn.getAttribute('data-tuition-return-class');
+      if (App.games && typeof App.games.unmount === 'function') App.games.unmount();
+      if (App.tuitionClass) App.tuitionClass.openClass(rcid, App.lang, 4);
+      activeTuitionMode = 'class';
+      currentView = 'home';
+      renderMain();
+      safeScrollTop();
+      return;
+    }
+
     // Games stage click delegation
     const gamesRoot = e.target.closest && e.target.closest('#games-root');
     if (gamesRoot && App.games && typeof App.games.handleClick === 'function') {
       const handled = App.games.handleClick(e, state, getGameHelpers());
       if (handled) return;
     }
+
+    // Tuition v6.0 global actions
+    const phaseBtn = e.target.closest && e.target.closest('[data-campaign-phase]');
+    if (phaseBtn) {
+      campaignUiState.phase = phaseBtn.getAttribute('data-campaign-phase');
+      renderMain();
+      return;
+    }
+    const startAlgDiagBtn = e.target.closest && e.target.closest('[data-start-alg-diag]');
+    if (startAlgDiagBtn && App.algebraRescue) {
+      App.algebraRescue.startDiagnostic();
+      activeTuitionMode = 'algebra';
+      currentView = 'home';
+      renderMain();
+      safeScrollTop();
+      return;
+    }
+    const startAlgBtn = e.target.closest && e.target.closest('[data-start-alg]');
+    if (startAlgBtn && App.algebraRescue) {
+      App.algebraRescue.startMission(startAlgBtn.getAttribute('data-start-alg'));
+      activeTuitionMode = 'algebra';
+      currentView = 'home';
+      renderMain();
+      safeScrollTop();
+      return;
+    }
+    const startClsBtn = e.target.closest && e.target.closest('[data-start-tuition-class]');
+    if (startClsBtn && App.tuitionClass) {
+      App.tuitionClass.openClass(startClsBtn.getAttribute('data-start-tuition-class'), App.lang, 1);
+      activeTuitionMode = 'class';
+      currentView = 'home';
+      renderMain();
+      safeScrollTop();
+      return;
+    }
+    const openRepairBtn = e.target.closest && e.target.closest('[data-open-repair]');
+    if (openRepairBtn && App.tuitionClass) {
+      App.tuitionClass.openRepairClinic();
+      activeTuitionMode = 'repair';
+      currentView = 'home';
+      renderMain();
+      safeScrollTop();
+      return;
+    }
+    const startExamBtn = e.target.closest && e.target.closest('[data-start-exam]');
+    if (startExamBtn && App.examSim) {
+      clearBlitzTimers();
+      blitzState.active = false;
+      App.examSim.startExam(startExamBtn.getAttribute('data-start-exam'), App.lang, getTuitionHelpers());
+      activeTuitionMode = 'exam';
+      currentView = 'blitz';
+      renderMain();
+      safeScrollTop();
+      return;
+    }
+    if (e.target.closest && e.target.closest('[data-exit-tuition]')) {
+      activeTuitionMode = null;
+      currentView = 'home';
+      renderMain();
+      safeScrollTop();
+      return;
+    }
+    if (e.target.closest && e.target.closest('[data-exit-exam]')) {
+      if (App.examSim && typeof App.examSim.unmount === 'function') App.examSim.unmount();
+      activeTuitionMode = null;
+      currentView = 'blitz';
+      renderMain();
+      safeScrollTop();
+      return;
+    }
+    if (activeTuitionMode === 'algebra' && App.algebraRescue && App.algebraRescue.handleClick(e, state, App.lang, getTuitionHelpers())) return;
+    if ((activeTuitionMode === 'class' || activeTuitionMode === 'repair') && App.tuitionClass && App.tuitionClass.handleClick(e, state, App.lang, getTuitionHelpers())) return;
+    if (activeTuitionMode === 'exam' && App.examSim && App.examSim.handleClick(e, state, App.lang, getTuitionHelpers())) return;
 
     if (hit('btn-close-poster-modal') || e.target.id === 'poster-modal-backdrop') {
       closePosterModal();
@@ -2508,9 +2670,18 @@ window.AddMathApp = window.AddMathApp || {};
       return;
     }
     if (hit('btn-copy-report')) {
-      const txt = App.onboarding && typeof App.onboarding.buildParentReportText === 'function'
+      let txt = App.onboarding && typeof App.onboarding.buildParentReportText === 'function'
         ? App.onboarding.buildParentReportText(state, App.chapters, getGamesStatsSafe(), App.lang)
         : '';
+      if (App.tuition && typeof App.tuition.computeSpmGradeForecast === 'function') {
+        const fc = App.tuition.computeSpmGradeForecast(state, App.chapters);
+        const alg = App.tuition.getAlgebraStats(state);
+        const clsPassed = Object.keys((state.tuition && state.tuition.classesDone) || {}).filter((k) => state.tuition.classesDone[k].passed).length;
+        const extra = App.lang === 'bm'
+          ? `\nAnggaran Gred SPM: ${fc.grade} (${fc.pct}%) | Kertas 1: ${fc.paper1Pct}% | Kertas 2: ${fc.paper2Pct}%\nKelas Tuisyen: ${clsPassed}/18 | Algebra Rescue: ${alg.fastTracked ? 'Lulus Pantas' : alg.passed + '/6'}`
+          : `\nLive SPM Grade Forecast: ${fc.grade} (${fc.pct}%) | Paper 1: ${fc.paper1Pct}% | Paper 2: ${fc.paper2Pct}%\nTuition Classes: ${clsPassed}/18 | Algebra Rescue: ${alg.fastTracked ? 'Fast-Tracked' : alg.passed + '/6'}`;
+        txt = (txt || '') + extra;
+      }
       if (txt && typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
         try {
           await navigator.clipboard.writeText(txt);
@@ -2522,6 +2693,40 @@ window.AddMathApp = window.AddMathApp || {};
       } else if (txt && typeof window !== 'undefined' && typeof window.prompt === 'function') {
         window.prompt(L('Salin ringkasan laporan di bawah:', 'Copy the report summary below:'), txt);
         reportCopyMsg = L('Sedia disalin untuk WhatsApp.', 'Ready to copy for WhatsApp.');
+      }
+      renderMain();
+      return;
+    }
+
+    if (hit('btn-copy-prog-code') && typeof G.exportProgressCode === 'function') {
+      const code = G.exportProgressCode(state);
+      progCodeValue = code;
+      const inpEl = document.getElementById('inp-restore-prog-code');
+      if (inpEl) inpEl.value = code;
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        try {
+          await navigator.clipboard.writeText(code);
+          progCodeStatus = { ok: true, text: L('Kod AM6 disalin ke papan keratan!', 'AM6 progress code copied to clipboard!') };
+        } catch (_) {
+          progCodeStatus = { ok: true, text: L('Kod AM6 dijana dalam kotak di atas — salin manual.', 'AM6 code generated in box above — copy manually.') };
+        }
+      } else {
+        progCodeStatus = { ok: true, text: L('Kod AM6 dijana dalam kotak di atas.', 'AM6 code generated in box above.') };
+      }
+      renderMain();
+      return;
+    }
+
+    if (hit('btn-restore-prog-code') && typeof G.importProgressCode === 'function') {
+      const inpEl = document.getElementById('inp-restore-prog-code');
+      const res = G.importProgressCode(inpEl ? inpEl.value : '', state);
+      if (res.ok && res.state) {
+        state = res.state;
+        ensureExtendedState();
+        G.saveState(state);
+        progCodeStatus = { ok: true, text: L('Kemajuan berjaya dipulihkan dari kod AM6!', 'Progress restored from AM6 code!') };
+      } else {
+        progCodeStatus = { ok: false, text: res.error || L('Kod tidak sah.', 'Invalid code.') };
       }
       renderMain();
       return;
@@ -2826,6 +3031,8 @@ window.AddMathApp = window.AddMathApp || {};
         clearBlitzTimers();
         blitzState.active = false;
       }
+      if (App.examSim && typeof App.examSim.unmount === 'function') App.examSim.unmount();
+      activeTuitionMode = null;
       currentView = nextView;
       renderMain();
       safeScrollTop();
@@ -3076,9 +3283,23 @@ window.AddMathApp = window.AddMathApp || {};
         const rawCode = res.errorCode || (res.feedback.includes('[P]') ? 'P' : (res.feedback.includes('[K]') ? 'K' : (res.feedback.includes('[J]') ? 'J' : 'K')));
         if (String(inp.value || '').trim().length > 0) {
           recordRadarError(rawCode, activeChapterId);
+          if (App.tuition && typeof App.tuition.enqueueMistake === 'function') {
+            App.tuition.enqueueMistake(state, {
+              chapId: activeChapterId,
+              code: rawCode,
+              prompt: currentQuestion.prompt,
+              answer: String(currentQuestion.expectedText || currentQuestion.answerDisplay || currentQuestion.answer || ''),
+              hint: currentQuestion.steps && currentQuestion.steps[0] ? (currentQuestion.steps[0].title || '') : '',
+              explain: currentQuestion.steps && currentQuestion.steps[0] ? (currentQuestion.steps[0].why || '') : ''
+            });
+            G.saveState(state);
+          }
         } else {
           G.saveState(state);
         }
+        const rescuePill = App.algebraRescue && typeof App.algebraRescue.getRescuePill === 'function'
+          ? App.algebraRescue.getRescuePill(activeChapterId, rawCode, App.lang)
+          : null;
         const badgeCls = rawCode === 'P' ? 'legend-P' : (rawCode === 'K' ? 'legend-K' : 'legend-J');
         const hasGuide = Array.isArray(currentQuestion.guidedSteps) && currentQuestion.guidedSteps.length > 0;
         box.innerHTML = `
@@ -3088,11 +3309,10 @@ window.AddMathApp = window.AddMathApp || {};
               <strong>${L('Semakan Jawapan:', 'Answer Diagnosis:')}</strong>
             </div>
             <div>${U.renderMixed(res.feedback)}</div>
-            ${hasGuide ? `
-              <div style="margin-top:8px;">
-                <button type="button" class="btn btn-accent btn-sm" data-open-guided-now="1">🧭 ${L('Bimbing Langkah Soalan Ini', 'Guide Me Through This Question')}</button>
-              </div>
-            ` : ''}
+            <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+              ${hasGuide ? `<button type="button" class="btn btn-accent btn-sm" data-open-guided-now="1">🧭 ${L('Bimbing Langkah Soalan Ini', 'Guide Me Through This Question')}</button>` : ''}
+              ${rescuePill ? `<button type="button" class="btn btn-outline btn-sm" data-start-alg="${rescuePill.missionId}">${escapeHtml(rescuePill.cta)}</button>` : ''}
+            </div>
           </div>
         `;
       }

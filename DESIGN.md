@@ -139,3 +139,13 @@
 - **Comfort-Mode Video Scaling Fix (`css/styles.css`):** Replaces legacy `body.comfort-mode .video-title` / `.video-why` selectors with `[data-comfort="on"] .video-title` and `[data-comfort="on"] .video-why` so video descriptions scale properly under `A+ Fokus`.
 - **Confetti Viewport Overflow Fix (`css/styles.css`):** Updates `#confetti-canvas` from `max-width: 100vw` to `max-width: 100%` to eliminate scrollbar-width horizontal overflow on desktop and mobile.
 - **Accessibility & Boot Polish:** Adds `.skip-link`, semantic `button.brand`, `aria-current="page"` navigation states, keyboard-focusable chapter cards, non-blocking font/KaTeX/arcade stylesheet loading, pre-CSS saved theme/comfort bootstrap script, and `studyLog` resume/daily session tracking (`touchDailySession`).
+
+---
+
+## 6. v6.0 Updates — Free Tuition-Game Edutainment Studio
+
+- **G → A+ Tuition Campaign Hub (`js/tuition-curriculum.js`, `css/tuition-studio.css`):** Anchors the top of Home with a Live SPM Grade Forecast (`G → A+` circle + Paper 1 / Paper 2 readiness bars), Weekly Streak Freeze (`1/1`), Warm Malaysian Cikgu SVG companion (`welcome` / `cheer` / `coach` / `repair` / `celebrate` / `boss`), and 3-Phase Campaign Path (*Phase 1: Algebra Rescue & Safety Net G→C+*, *Phase 2: Core K1/N1 Mastery C+→B+*, *Phase 3: A/A+ Finisher & SPM Bosses*).
+- **Algebra Rescue Engine (`js/algebra-rescue.js`):** 6 bite-sized Form 1–3 missions (`alg-1`..`alg-6`) with a 6-question Diagnostic Fast-Track and Just-In-Time Rescue Pills surfaced directly inside missed Practice & Exit Ticket feedback.
+- **4-Beat Interactive Tuition Class & Mistake Repair Clinic (`js/tuition-class.js`):** Every chapter runs a 4-beat guided loop (*Visual Hook → Trap Spotter + K1/N1 Working Builder → Embedded Canvas Game Mission with return bar → 3-Question Solo Exit Ticket*) backed by a spaced-repetition Mistake Repair Clinic (`+20 Comeback XP`).
+- **SPM Exam Simulator (`js/exam-simulator.js`):** Mounted inside `#spm-exam-arena` on the Quiz & Exam (`blitz`) tab with 4 Mini-Paper Bosses and Full Timed Paper 1 (80m, 120 min) & Paper 2 (100m, 150 min) blending auto-graded procedural items and K1/N1 rubric self-checking.
+- **Shareable Progress Code (`js/confetti-gamify.js`):** Pure-JS UTF-8 Base64URL `AM6-...` export/import progress code in Profile alongside JSON backup and upgraded WhatsApp parent summary.

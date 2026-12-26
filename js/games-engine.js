@@ -1489,6 +1489,7 @@ window.AddMathApp = window.AddMathApp || {};
     selectedGameId: null,
     selectedMode: 'easy',
     selectedLevel: 1,
+    tuitionReturn: null,
     dailyMode: false,
     dailyDateKey: '',
     dailyRounds: [],
@@ -2391,6 +2392,13 @@ window.AddMathApp = window.AddMathApp || {};
       if (won) setBestStars(state, game.id, runtime.selectedLevel, runtime.selectedMode, stars);
       const bsKey = game.id + ':' + runtime.selectedLevel + ':' + runtime.selectedMode;
       gState.bestScores[bsKey] = Math.max(gState.bestScores[bsKey] || 0, runtime.score);
+      if (won && runtime.tuitionReturn && runtime.tuitionReturn.chapId && App.tuition && typeof App.tuition.ensureTuitionState === 'function') {
+        const ts = App.tuition.ensureTuitionState(state);
+        const rcid = runtime.tuitionReturn.chapId;
+        const prevCls = ts.classesDone[rcid] || { passed: false, bestExit: 0, k1Done: false, gameDone: false, date: '' };
+        prevCls.gameDone = true;
+        ts.classesDone[rcid] = prevCls;
+      }
       helpers?.saveState?.(state);
     }
 
@@ -3171,6 +3179,12 @@ window.AddMathApp = window.AddMathApp || {};
     return `
       <div class="gm-wrap">
         <div class="${shellCls}">
+          ${runtime.tuitionReturn && runtime.tuitionReturn.chapId ? `
+            <div class="tc-game-return-bar">
+              <span>🎯 ${lang === 'en' ? 'Tuition Class Mission Active' : 'Misi Kelas Tuisyen Aktif'}</span>
+              <button type="button" class="btn btn-primary btn-sm" data-tuition-return-class="${escHtml(runtime.tuitionReturn.chapId)}">← ${lang === 'en' ? 'Return to Class Beat 4' : 'Kembali ke Kelas (Langkah 4)'}</button>
+            </div>
+          ` : ''}
           <div class="gm-hud-capsule">
             <div class="gm-hud-group">
               <button type="button" class="gm-hud-btn" data-game-action="exit-stage">← ${L.exit}</button>
@@ -3284,6 +3298,7 @@ window.AddMathApp = window.AddMathApp || {};
             <div class="gm-summary-stat"><strong>+${s.xpEarned}</strong><span>${L.xp}</span></div>
           </div>
           <div class="gm-actions">
+            ${runtime.tuitionReturn && runtime.tuitionReturn.chapId ? `<button type="button" class="gm-primary-btn" data-tuition-return-class="${escHtml(runtime.tuitionReturn.chapId)}">🎯 ${lang === 'en' ? 'Continue to Exit Ticket (Beat 4) →' : 'Terus ke Tiket Keluar (Langkah 4) →'}</button>` : ''}
             ${s.nextMode ? `<button type="button" class="gm-primary-btn" data-game-action="play-next-mode">${L.nextMode} (${MODES[s.nextMode].label[lang]})</button>` : ''}
             ${s.nextLevel ? `<button type="button" class="gm-primary-btn" data-game-action="play-next-level">${L.nextLevel}</button>` : ''}
             <button type="button" class="gm-back-btn" data-game-action="replay-level">🔄 ${L.replay}</button>
@@ -3765,9 +3780,24 @@ window.AddMathApp = window.AddMathApp || {};
     resetToHub() {
       unmount();
       runtime.dailyMode = false;
+      runtime.tuitionReturn = null;
       runtime.view = 'hub';
       runtime.selectedGameId = null;
       runtime.summary = null;
+    },
+    launchMission(gameId, levelNum, mode, state, helpers, onReturnMeta) {
+      unmount();
+      runtime.stateRef = state;
+      runtime.helpersRef = helpers;
+      runtime.tuitionReturn = onReturnMeta && onReturnMeta.chapId ? {
+        chapId: String(onReturnMeta.chapId),
+        label: onReturnMeta.label ? String(onReturnMeta.label) : ''
+      } : null;
+      const safeLvl = Math.max(1, Math.min(LEVELS_PER_GAME, Number(levelNum) || 1));
+      startLevel(gameId, safeLvl, MODES[mode] ? mode : 'easy', false);
+    },
+    clearTuitionReturn() {
+      runtime.tuitionReturn = null;
     },
     generateRound(gameId, levelNum, mode, lang, roundIndex) {
       const game = getGameById(gameId);
